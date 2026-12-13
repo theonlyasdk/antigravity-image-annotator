@@ -179,8 +179,18 @@ function renderTabsBar() {
   tabs.forEach((tab, idx) => {
     const el = document.createElement("div");
     el.className = `image-tab${tab.id === activeTabId ? " active" : ""}`;
-    el.title = tab.fileName || `Image ${idx + 1}`;
+    el.title = `${tab.fileName || `Image ${idx + 1}`} (Middle-click to close)`;
     el.addEventListener("click", () => switchToTab(tab.id));
+    el.addEventListener("mousedown", (ev) => {
+      if (ev.button === 1) ev.preventDefault();
+    });
+    el.addEventListener("auxclick", (ev) => {
+      if (ev.button === 1) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        closeTab(tab.id);
+      }
+    });
 
     const nameSpan = document.createElement("span");
     nameSpan.className = "image-tab-name";
@@ -1362,6 +1372,26 @@ fileInput.addEventListener("change", (e) => {
 
 // Keyboard shortcuts (ignored when typing in inputs/textareas)
 window.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    settingsPopover.style.display = "none";
+    if (textPopover.style.display === "flex") {
+      pendingTextPos = null;
+      textPopover.style.display = "none";
+      return;
+    }
+    if (currentTool === "crop") {
+      selectTool("pin");
+      return;
+    }
+    if (selectedCommentId || selectedAnnotationIndex !== null) {
+      selectedCommentId = null;
+      selectedAnnotationIndex = null;
+      renderCanvas();
+      renderCommentsList();
+      return;
+    }
+  }
+
   const tag = document.activeElement?.tagName;
   if (tag === "INPUT" || tag === "TEXTAREA") return;
 
@@ -1371,6 +1401,42 @@ window.addEventListener("keydown", (e) => {
       spacePressed = true;
       stage.classList.add("panning");
     }
+    return;
+  }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "c" && sourceImage) {
+    const sel = window.getSelection()?.toString();
+    if (!sel) {
+      e.preventDefault();
+      btnCopy.click();
+      return;
+    }
+  }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s" && sourceImage) {
+    e.preventDefault();
+    btnDownload.click();
+    return;
+  }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "o") {
+    e.preventDefault();
+    btnLoad.click();
+    return;
+  }
+  if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+    if (!btnAttach.disabled) {
+      e.preventDefault();
+      btnAttach.click();
+    }
+    return;
+  }
+  if (e.key === "[" || e.key === "]") {
+    e.preventDefault();
+    const sizes = [3, 6, 11];
+    const idx = sizes.indexOf(currentSize);
+    const nextIdx = e.key === "]" ? Math.min(sizes.length - 1, idx + 1) : Math.max(0, idx - 1);
+    currentSize = sizes[nextIdx];
+    document
+      .querySelectorAll("#size-buttons button")
+      .forEach((b) => b.classList.toggle("active", Number(b.dataset.size) === currentSize));
     return;
   }
   if (e.key === "=" || e.key === "+") {
@@ -1433,6 +1499,7 @@ window.addEventListener("keydown", (e) => {
     p: "pin",
     a: "arrow",
     r: "rect",
+    u: "rect",
     o: "circle",
     d: "pen",
     h: "highlight",

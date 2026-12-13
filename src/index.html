@@ -625,10 +625,10 @@
       <div class="tool-group" id="tool-buttons">
         <button data-tool="select" title="Select & move (V)">Move</button>
         <button data-tool="pin" class="active" title="Drop positional comment pin (P)">Pin</button>
-        <button data-tool="arrow" title="Draw arrow (A)">Arrow</button>
-        <button data-tool="rect" title="Draw rectangle (R)">Box</button>
+        <button data-tool="arrow" title="Draw arrow comment (A)">Arrow</button>
+        <button data-tool="rect" title="Draw area comment box (R / U)">Box</button>
         <button data-tool="circle" title="Draw circle/ellipse (O)">Circle</button>
-        <button data-tool="pen" title="Freehand draw (D)">Pen</button>
+        <button data-tool="pen" title="Freehand pen / brush (D)">Pen</button>
         <button data-tool="highlight" title="Highlighter (H)">Highlight</button>
         <button data-tool="blur" title="Pixelate / redact region (B)">Blur</button>
         <button data-tool="text" title="Add text label (T)">Text</button>
@@ -645,22 +645,22 @@
       </div>
 
       <div class="tool-group" id="size-buttons">
-        <button data-size="3" title="Thin">S</button>
-        <button data-size="6" class="active" title="Medium">M</button>
-        <button data-size="11" title="Thick">L</button>
+        <button data-size="3" title="Thin stroke ([ / ])">S</button>
+        <button data-size="6" class="active" title="Medium stroke ([ / ])">M</button>
+        <button data-size="11" title="Thick stroke ([ / ])">L</button>
       </div>
 
       <div class="tool-group">
-        <button id="btn-zoom-out" class="ghost" title="Zoom out">-</button>
-        <button id="btn-zoom-fit" class="ghost" title="Fit to view">Fit</button>
-        <button id="btn-zoom-in" class="ghost" title="Zoom in">+</button>
+        <button id="btn-zoom-out" class="ghost" title="Zoom out (- / Ctrl+-)">-</button>
+        <button id="btn-zoom-fit" class="ghost" title="Fit to view (0 / Ctrl+0)">Fit</button>
+        <button id="btn-zoom-in" class="ghost" title="Zoom in (+ / Ctrl+=)">+</button>
       </div>
 
       <div class="tool-group">
         <button id="btn-undo" class="ghost" title="Undo (Ctrl+Z)" disabled>Undo</button>
-        <button id="btn-redo" class="ghost" title="Redo (Ctrl+Shift+Z)" disabled>Redo</button>
-        <button id="btn-clear" class="ghost" disabled>Clear</button>
-        <button id="btn-load" class="ghost">Load Image</button>
+        <button id="btn-redo" class="ghost" title="Redo (Ctrl+Shift+Z / Ctrl+Y)" disabled>Redo</button>
+        <button id="btn-clear" class="ghost" title="Clear all annotations" disabled>Clear</button>
+        <button id="btn-load" class="ghost" title="Open image file (Ctrl+O)">Load Image</button>
       </div>
     </div>
 
@@ -716,9 +716,9 @@
     <div class="footer">
       <div class="status" id="status"></div>
       <div class="footer-actions">
-        <button id="btn-copy" class="ghost" disabled>Copy PNG</button>
-        <button id="btn-download" class="ghost" disabled>Download</button>
-        <button id="btn-attach" class="primary" disabled style="display:none">Attach to Next Message</button>
+        <button id="btn-copy" class="ghost" title="Copy annotated PNG (Ctrl+C)" disabled>Copy PNG</button>
+        <button id="btn-download" class="ghost" title="Download PNG (Ctrl+S)" disabled>Download</button>
+        <button id="btn-attach" class="primary" title="Attach to next message (Ctrl+Enter)" disabled style="display:none">Attach to Next Message</button>
         <button id="btn-send" class="ghost" disabled style="display:none">Send to Chat</button>
         <button id="btn-settings" class="icon-btn" title="Settings" aria-label="Settings">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -759,7 +759,11 @@
         <div class="shortcut-row"><span>Zoom</span><kbd>Wheel / + / -</kbd></div>
         <div class="shortcut-row"><span>Fit / 100%</span><kbd>0 / 1</kbd></div>
         <div class="shortcut-row"><span>Pan</span><kbd>Space + Drag</kbd></div>
+        <div class="shortcut-row"><span>Stroke size</span><kbd>[ / ]</kbd></div>
+        <div class="shortcut-row"><span>Close tab</span><kbd>Middle-click</kbd></div>
         <div class="shortcut-row"><span>Undo / Redo</span><kbd>Ctrl+Z / Y</kbd></div>
+        <div class="shortcut-row"><span>Copy / Save</span><kbd>Ctrl+C / S</kbd></div>
+        <div class="shortcut-row"><span>Attach</span><kbd>Ctrl+Enter</kbd></div>
         <div class="shortcut-row"><span>Delete</span><kbd>Del</kbd></div>
       </div>
     </div>
