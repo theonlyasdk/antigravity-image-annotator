@@ -250,7 +250,7 @@ server.registerTool(
   }
 );
 
-function parseAdbDevices(stdout) {
+function parseAdbDevices(stdout, scrcpyActive = false) {
   const lines = stdout.split(/\r?\n/).slice(1);
   const devices = [];
   for (const raw of lines) {
@@ -265,10 +265,27 @@ function parseAdbDevices(stdout) {
       serial,
       state,
       model,
-      scrcpyRunning: scrcpyProcs.has(serial),
+      scrcpyRunning: scrcpyActive || scrcpyProcs.has(serial),
     });
   }
   return devices;
+}
+
+async function isScrcpyProcessRunning() {
+  if (scrcpyProcs.size > 0) return true;
+  if (process.platform === "win32") {
+    try {
+      const { stdout } = await execFileAsync(
+        "tasklist",
+        ["/FI", "IMAGENAME eq scrcpy.exe", "/NH"],
+        { timeout: 2500, windowsHide: true }
+      );
+      return /scrcpy\.exe/i.test(stdout);
+    } catch {
+      return false;
+    }
+  }
+  return false;
 }
 
 // 6. App-only: Poll connected ADB devices
@@ -282,8 +299,11 @@ server.registerTool(
   },
   async () => {
     try {
-      const { stdout } = await execFileAsync("adb", ["devices", "-l"], { timeout: 4000 });
-      const devices = parseAdbDevices(stdout);
+      const [{ stdout }, scrcpyActive] = await Promise.all([
+        execFileAsync("adb", ["devices", "-l"], { timeout: 4000, windowsHide: true }),
+        isScrcpyProcessRunning(),
+      ]);
+      const devices = parseAdbDevices(stdout, scrcpyActive);
       return {
         content: [{ type: "text", text: `${devices.length} device(s)` }],
         structuredContent: { available: true, devices },
@@ -316,6 +336,7 @@ server.registerTool(
       encoding: "buffer",
       maxBuffer: 30 * 1024 * 1024,
       timeout: 8000,
+      windowsHide: true,
     });
     const dataUrl = `data:image/png;base64,${stdout.toString("base64")}`;
     return {
@@ -341,7 +362,7 @@ server.registerTool(
     _meta: { ui: { visibility: ["app"] } },
   },
   async ({ serial, model }) => {
-    if (scrcpyProcs.has(serial)) {
+    if (scrcpyProcs.has(serial) || (await isScrcpyProcessRunning())) {
       return {
         content: [{ type: "text", text: "scrcpy already running." }],
         structuredContent: { launched: true, alreadyRunning: true },
@@ -351,7 +372,7 @@ server.registerTool(
     const child = spawn("scrcpy", ["-s", serial, "--window-title", title], {
       detached: true,
       stdio: "ignore",
-      windowsHide: false,
+      windowsHide: true,
     });
     scrcpyProcs.set(serial, child);
     child.on("exit", () => scrcpyProcs.delete(serial));

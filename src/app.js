@@ -1139,9 +1139,15 @@ function updateAdbButtons() {
   btnAdbLive.textContent = isLiveMode ? "Stop Live" : "Live Screen";
 }
 
+let isAdbPolling = false;
 function startAdbPolling() {
-  pollAdbOnce();
-  setInterval(pollAdbOnce, 3000);
+  if (isAdbPolling) return;
+  isAdbPolling = true;
+  const loop = async () => {
+    await pollAdbOnce();
+    setTimeout(loop, 4000);
+  };
+  loop();
 }
 
 async function launchScrcpy(dev = activeDevice) {
