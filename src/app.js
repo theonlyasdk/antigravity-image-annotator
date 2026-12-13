@@ -264,6 +264,7 @@ function renderTabsBar() {
 
 async function switchToTab(tabId) {
   if (tabId === activeTabId) return;
+  closeDiffMode();
   syncActiveTabToArray();
   const target = tabs.find((t) => t.id === tabId);
   if (!target) return;
@@ -1266,8 +1267,8 @@ canvas.addEventListener("pointerdown", (e) => {
   if (currentTool === "text") {
     e.preventDefault();
     pendingTextPos = pt;
-    textPopover.style.left = `${Math.min(window.innerWidth - 290, e.clientX)}px`;
-    textPopover.style.top = `${Math.min(window.innerHeight - 60, e.clientY)}px`;
+    textPopover.style.left = `${Math.max(8, Math.min(window.innerWidth - 290, e.clientX))}px`;
+    textPopover.style.top = `${Math.max(8, Math.min(window.innerHeight - 60, e.clientY))}px`;
     textPopover.style.display = "flex";
     textInput.value = "";
     requestAnimationFrame(() => {
