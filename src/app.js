@@ -181,7 +181,7 @@ function renderTabsBar() {
       el.appendChild(badge);
     }
 
-    if (tabs.length > 1) {
+    if (tabs.length > 1 || tab.sourceDataUrl) {
       const closeBtn = document.createElement("button");
       closeBtn.className = "image-tab-close";
       closeBtn.textContent = "×";
@@ -228,9 +228,19 @@ async function switchToTab(tabId) {
 }
 
 async function closeTab(tabId) {
-  if (tabs.length <= 1) return;
   const idx = tabs.findIndex((t) => t.id === tabId);
   if (idx === -1) return;
+
+  if (tabs.length === 1) {
+    const fresh = createEmptyTab();
+    tabs = [fresh];
+    activeTabId = null;
+    await switchToTab(fresh.id);
+    scheduleSave(false);
+    setStatus("Closed image — ready for a new image");
+    return;
+  }
+
   tabs.splice(idx, 1);
   if (activeTabId === tabId) {
     const next = tabs[Math.max(0, idx - 1)];
@@ -564,12 +574,12 @@ function moveAnnotation(item, dx, dy) {
   }
 }
 
-function drawPin(targetCtx, pin, index, isSelected, scaleFactor = 1) {
+function drawBadge(targetCtx, x, y, label, color, isSelected, scaleFactor = 1) {
   const r = 15 * scaleFactor;
   targetCtx.save();
   targetCtx.beginPath();
-  targetCtx.arc(pin.x, pin.y, r, 0, Math.PI * 2);
-  targetCtx.fillStyle = isSelected ? "#3b82f6" : (pin.color || "#ef4444");
+  targetCtx.arc(x, y, r, 0, Math.PI * 2);
+  targetCtx.fillStyle = isSelected ? "#3b82f6" : (color || "#ef4444");
   targetCtx.fill();
   targetCtx.lineWidth = 3 * scaleFactor;
   targetCtx.strokeStyle = "#ffffff";
@@ -579,8 +589,25 @@ function drawPin(targetCtx, pin, index, isSelected, scaleFactor = 1) {
   targetCtx.font = `700 ${13 * scaleFactor}px system-ui, sans-serif`;
   targetCtx.textAlign = "center";
   targetCtx.textBaseline = "middle";
-  targetCtx.fillText(String(index + 1), pin.x, pin.y + 0.5 * scaleFactor);
+  targetCtx.fillText(label, x, y + 0.5 * scaleFactor);
   targetCtx.restore();
+}
+
+function drawPin(targetCtx, item, index, isSelected, scaleFactor = 1) {
+  const kind = item.kind || "pin";
+  if (kind === "rect") {
+    drawAnnotation(targetCtx, { ...item, type: "rect" }, scaleFactor, isSelected);
+    const bx = Math.min(item.x1, item.x2);
+    const by = Math.min(item.y1, item.y2);
+    drawBadge(targetCtx, bx, by, String(index + 1), item.color, isSelected, scaleFactor);
+    return;
+  }
+  if (kind === "arrow") {
+    drawAnnotation(targetCtx, { ...item, type: "arrow" }, scaleFactor, isSelected);
+    drawBadge(targetCtx, item.x1, item.y1, String(index + 1), item.color, isSelected, scaleFactor);
+    return;
+  }
+  drawBadge(targetCtx, item.x, item.y, String(index + 1), item.color, isSelected, scaleFactor);
 }
 
 function renderCanvasTo(targetCtx, width, height, showUiOverlays = true) {
@@ -649,14 +676,46 @@ function renderTabExportPng(tab) {
   });
 }
 
+function moveCommentItem(item, dx, dy) {
+  if (item.kind === "rect" || item.kind === "arrow") {
+    item.x1 += dx;
+    item.y1 += dy;
+    item.x2 += dx;
+    item.y2 += dy;
+  } else {
+    item.x += dx;
+    item.y += dy;
+  }
+}
+
 function findHitPin(pt) {
   const scaleFactor = Math.max(1, Math.min(canvas.width, canvas.height) / 720);
   const hitR = 20 * scaleFactor;
   for (let i = comments.length - 1; i >= 0; i--) {
     const p = comments[i];
-    const dx = pt.x - p.x;
-    const dy = pt.y - p.y;
-    if (dx * dx + dy * dy <= hitR * hitR) return p;
+    const kind = p.kind || "pin";
+    if (kind === "rect") {
+      const x = Math.min(p.x1, p.x2);
+      const y = Math.min(p.y1, p.y2);
+      const w = Math.abs(p.x2 - p.x1);
+      const h = Math.abs(p.y2 - p.y1);
+      if (pt.x >= x - hitR && pt.x <= x + w + hitR && pt.y >= y - hitR && pt.y <= y + h + hitR) {
+        return p;
+      }
+    } else if (kind === "arrow") {
+      const dx1 = pt.x - p.x1;
+      const dy1 = pt.y - p.y1;
+      if (dx1 * dx1 + dy1 * dy1 <= hitR * hitR) return p;
+      const minX = Math.min(p.x1, p.x2) - hitR;
+      const maxX = Math.max(p.x1, p.x2) + hitR;
+      const minY = Math.min(p.y1, p.y2) - hitR;
+      const maxY = Math.max(p.y1, p.y2) + hitR;
+      if (pt.x >= minX && pt.x <= maxX && pt.y >= minY && pt.y <= maxY) return p;
+    } else {
+      const dx = pt.x - p.x;
+      const dy = pt.y - p.y;
+      if (dx * dx + dy * dy <= hitR * hitR) return p;
+    }
   }
   return null;
 }
@@ -700,8 +759,25 @@ function renderCommentsList() {
 
   commentsList.innerHTML = "";
   comments.forEach((pin, idx) => {
-    const xPct = ((pin.x / canvas.width) * 100).toFixed(1);
-    const yPct = ((pin.y / canvas.height) * 100).toFixed(1);
+    const kind = pin.kind || "pin";
+    let coordLabel = "";
+    if (kind === "rect") {
+      const x1 = ((Math.min(pin.x1, pin.x2) / canvas.width) * 100).toFixed(0);
+      const y1 = ((Math.min(pin.y1, pin.y2) / canvas.height) * 100).toFixed(0);
+      const x2 = ((Math.max(pin.x1, pin.x2) / canvas.width) * 100).toFixed(0);
+      const y2 = ((Math.max(pin.y1, pin.y2) / canvas.height) * 100).toFixed(0);
+      coordLabel = `Area (${x1}%,${y1}%)–(${x2}%,${y2}%)`;
+    } else if (kind === "arrow") {
+      const x1 = ((pin.x1 / canvas.width) * 100).toFixed(0);
+      const y1 = ((pin.y1 / canvas.height) * 100).toFixed(0);
+      const x2 = ((pin.x2 / canvas.width) * 100).toFixed(0);
+      const y2 = ((pin.y2 / canvas.height) * 100).toFixed(0);
+      coordLabel = `Arrow (${x1}%,${y1}%)→(${x2}%,${y2}%)`;
+    } else {
+      const xPct = ((pin.x / canvas.width) * 100).toFixed(1);
+      const yPct = ((pin.y / canvas.height) * 100).toFixed(1);
+      coordLabel = `(${xPct}%, ${yPct}%)`;
+    }
 
     const card = document.createElement("div");
     card.className = `comment-card${pin.id === selectedCommentId ? " selected" : ""}`;
@@ -728,7 +804,7 @@ function renderCommentsList() {
 
     const coords = document.createElement("span");
     coords.className = "coords";
-    coords.textContent = `(${xPct}%, ${yPct}%)`;
+    coords.textContent = coordLabel;
 
     left.appendChild(badge);
     left.appendChild(coords);
@@ -784,15 +860,35 @@ function formatAllTabsSummary(loadedTabs) {
     if (tComments.length > 0) {
       lines.push("Positional comments:");
       tComments.forEach((pin, idx) => {
-        const w = tab.id === activeTabId ? canvas.width : 1;
-        const h = tab.id === activeTabId ? canvas.height : 1;
-        const xPct = tab.id === activeTabId ? ((pin.x / w) * 100).toFixed(1) : null;
-        const yPct = tab.id === activeTabId ? ((pin.y / h) * 100).toFixed(1) : null;
-        const px = Math.round(pin.x);
-        const py = Math.round(pin.y);
-        const coordStr = xPct !== null ? `(${xPct}%, ${yPct}%) [${px}px, ${py}px]` : `[${px}px, ${py}px]`;
+        const kind = pin.kind || "pin";
         const body = (pin.text || "").trim() || "(no comment text)";
-        lines.push(`#${idx + 1} at ${coordStr}: ${body}`);
+        const isCur = tab.id === activeTabId;
+        if (kind === "rect") {
+          const x1 = Math.round(Math.min(pin.x1, pin.x2));
+          const y1 = Math.round(Math.min(pin.y1, pin.y2));
+          const x2 = Math.round(Math.max(pin.x1, pin.x2));
+          const y2 = Math.round(Math.max(pin.y1, pin.y2));
+          const pct = isCur
+            ? `(${((x1 / canvas.width) * 100).toFixed(1)}%, ${((y1 / canvas.height) * 100).toFixed(1)}%)–(${((x2 / canvas.width) * 100).toFixed(1)}%, ${((y2 / canvas.height) * 100).toFixed(1)}%) `
+            : "";
+          lines.push(`#${idx + 1} [Area ${pct}${x2 - x1}×${y2 - y1}px]: ${body}`);
+        } else if (kind === "arrow") {
+          const x1 = Math.round(pin.x1);
+          const y1 = Math.round(pin.y1);
+          const x2 = Math.round(pin.x2);
+          const y2 = Math.round(pin.y2);
+          const pct = isCur
+            ? `(${((x1 / canvas.width) * 100).toFixed(1)}%, ${((y1 / canvas.height) * 100).toFixed(1)}%)→(${((x2 / canvas.width) * 100).toFixed(1)}%, ${((y2 / canvas.height) * 100).toFixed(1)}%) `
+            : "";
+          lines.push(`#${idx + 1} [Arrow ${pct}[${x1},${y1}]→[${x2},${y2}]]: ${body}`);
+        } else {
+          const xPct = isCur ? ((pin.x / canvas.width) * 100).toFixed(1) : null;
+          const yPct = isCur ? ((pin.y / canvas.height) * 100).toFixed(1) : null;
+          const px = Math.round(pin.x);
+          const py = Math.round(pin.y);
+          const coordStr = xPct !== null ? `(${xPct}%, ${yPct}%) [${px}px, ${py}px]` : `[${px}px, ${py}px]`;
+          lines.push(`#${idx + 1} at ${coordStr}: ${body}`);
+        }
       });
     } else {
       lines.push("Visual annotations added directly on the image.");
@@ -833,6 +929,7 @@ canvas.addEventListener("pointerdown", (e) => {
   if (hitPin && (currentTool === "pin" || currentTool === "select")) {
     pushHistory();
     draggingPinId = hitPin.id;
+    dragLastPt = pt;
     selectedCommentId = hitPin.id;
     selectedAnnotationIndex = null;
     canvas.setPointerCapture(e.pointerId);
@@ -919,9 +1016,9 @@ canvas.addEventListener("pointermove", (e) => {
   }
   if (draggingPinId) {
     const pin = comments.find((c) => c.id === draggingPinId);
-    if (pin) {
-      pin.x = pt.x;
-      pin.y = pt.y;
+    if (pin && dragLastPt) {
+      moveCommentItem(pin, pt.x - dragLastPt.x, pt.y - dragLastPt.y);
+      dragLastPt = pt;
       renderCanvas();
     }
     return;
@@ -950,6 +1047,7 @@ canvas.addEventListener("pointerup", () => {
   if (draggingPinId) {
     const id = draggingPinId;
     draggingPinId = null;
+    dragLastPt = null;
     renderCommentsList();
     focusCommentTextarea(id);
     scheduleSave(true);
@@ -963,9 +1061,39 @@ canvas.addEventListener("pointerup", () => {
   }
   if (!isDrawing || !activeStroke) return;
   isDrawing = false;
-  pushHistory();
-  annotations.push(activeStroke);
+  const stroke = activeStroke;
   activeStroke = null;
+
+  if (stroke.type === "rect" || stroke.type === "arrow") {
+    if (Math.hypot(stroke.x2 - stroke.x1, stroke.y2 - stroke.y1) >= 8) {
+      pushHistory();
+      const id = `${stroke.type}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      comments.push({
+        id,
+        kind: stroke.type,
+        x1: stroke.x1,
+        y1: stroke.y1,
+        x2: stroke.x2,
+        y2: stroke.y2,
+        color: stroke.color,
+        size: stroke.size,
+        text: "",
+      });
+      selectedCommentId = id;
+      selectedAnnotationIndex = null;
+      updateButtons();
+      renderCanvas();
+      renderCommentsList();
+      focusCommentTextarea(id);
+      scheduleSave(true);
+      return;
+    }
+    renderCanvas();
+    return;
+  }
+
+  pushHistory();
+  annotations.push(stroke);
   updateButtons();
   renderCanvas();
   scheduleSave(true);
@@ -986,12 +1114,9 @@ btnCropApply.addEventListener("click", async () => {
   off.getContext("2d").drawImage(sourceImage, x, y, w, h, 0, 0, w, h);
   const croppedUrl = off.toDataURL("image/png");
 
-  // Shift existing annotations & pins to new origin
+  // Shift existing annotations & comments to new origin
   annotations.forEach((item) => moveAnnotation(item, -x, -y));
-  comments.forEach((p) => {
-    p.x -= x;
-    p.y -= y;
-  });
+  comments.forEach((p) => moveCommentItem(p, -x, -y));
 
   cropRect = null;
   selectTool("pin");
