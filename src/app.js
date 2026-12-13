@@ -65,6 +65,7 @@ const textPopover = document.getElementById("text-popover");
 const textInput = document.getElementById("text-input");
 const textOk = document.getElementById("text-ok");
 const textCancel = document.getElementById("text-cancel");
+const adbBar = document.getElementById("adb-bar");
 const adbDot = document.getElementById("adb-dot");
 const adbStatusText = document.getElementById("adb-status-text");
 const btnAdbLive = document.getElementById("btn-adb-live");
@@ -1448,9 +1449,10 @@ async function pollAdbOnce() {
     const res = await app.callServerTool({ name: "adb_status", arguments: {} });
     const data = res?.structuredContent;
     if (!data?.available) {
-      adbDot.className = "adb-dot warn";
-      adbStatusText.textContent = "adb not found on PATH";
+      adbBar.style.display = "none";
       activeDevice = null;
+      lastKnownConnectedSerial = null;
+      stopLiveMode();
       updateAdbButtons();
       return;
     }
@@ -1460,6 +1462,7 @@ async function pollAdbOnce() {
     const unauth = devices.find((d) => d.state === "unauthorized");
 
     if (ready) {
+      adbBar.style.display = "flex";
       activeDevice = ready;
       adbDot.className = "adb-dot connected";
       adbStatusText.textContent = `${ready.model} (${ready.serial})`;
@@ -1472,16 +1475,16 @@ async function pollAdbOnce() {
         }
       }
     } else if (unauth) {
+      adbBar.style.display = "flex";
       activeDevice = null;
       lastKnownConnectedSerial = null;
       adbDot.className = "adb-dot warn";
       adbStatusText.textContent = `Phone unauthorized — accept USB debugging prompt`;
       stopLiveMode();
     } else {
+      adbBar.style.display = "none";
       activeDevice = null;
       lastKnownConnectedSerial = null;
-      adbDot.className = "adb-dot";
-      adbStatusText.textContent = "No phone connected (plug in USB / ADB)";
       stopLiveMode();
     }
     updateAdbButtons();

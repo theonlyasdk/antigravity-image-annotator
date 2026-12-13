@@ -331,7 +331,7 @@
     }
 
     .adb-bar {
-      display: flex;
+      display: none;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
@@ -400,9 +400,9 @@
 
     .tabs-bar {
       display: flex;
-      align-items: flex-end;
+      align-items: center;
       gap: 4px;
-      padding: 6px 10px 0 10px;
+      padding: 5px 10px;
       background: var(--bg-2);
       border-bottom: 1px solid var(--border-1);
       overflow-x: auto;
@@ -412,31 +412,21 @@
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      padding: 6px 10px;
-      border-radius: 8px 8px 0 0;
-      background: transparent;
-      border: 1px solid transparent;
-      border-bottom: none;
+      padding: 4px 8px;
+      border-radius: 6px;
+      background: var(--bg-1);
+      border: 1px solid var(--border-1);
       color: var(--fg-2);
       font-size: 12px;
       cursor: pointer;
       white-space: nowrap;
       max-width: 190px;
     }
-    .image-tab:hover:not(.active) {
-      background: rgba(255, 255, 255, 0.04);
-    }
     .image-tab.active {
-      background: var(--bg-1);
-      border-color: var(--border-1);
-      border-bottom: 1px solid var(--bg-1);
-      margin-bottom: -1px;
-      padding-bottom: 7px;
+      background: var(--bg-3);
+      border-color: var(--accent);
       color: var(--fg-1);
       font-weight: 600;
-    }
-    #btn-new-tab {
-      margin-bottom: 4px;
     }
     .image-tab-name {
       overflow: hidden;
@@ -520,7 +510,7 @@
       </div>
     </div>
 
-    <div class="adb-bar">
+    <div class="adb-bar" id="adb-bar">
       <div class="adb-info">
         <span class="adb-dot" id="adb-dot"></span>
         <span id="adb-status-text">Checking ADB devices...</span>
