@@ -1,6 +1,6 @@
 # Image Annotator for Antigravity
 
-An interactive side-pane **MCP App** plugin for **Google Antigravity** to annotate screenshots, drop numbered positional comments, and mirror/snapshot connected Android devices via **ADB** and **`scrcpy`**.
+An interactive side-pane **MCP App** plugin for **Google Antigravity** to annotate screenshots, drop numbered positional comments, compare images, and mirror/control connected Android devices via **ADB**.
 
 ## Preview
 
@@ -9,31 +9,35 @@ An interactive side-pane **MCP App** plugin for **Google Antigravity** to annota
 ### Annotated Canvas & Positional Comments
 ![Annotated Screenshot](docs/screenshot-annotated.png)
 
-### Initial Dropzone & ADB Phone Bar
+### Initial Dropzone
 ![Dropzone View](docs/screenshot-dropzone.png)
 
 ## Features
 
-- **Positional Comment Pins (`P`)**: Click anywhere on an image to drop numbered pins (`1`, `2`, `3`...) with auto-focused comment boxes and exact `%` / `px` coordinates. Drag pins to reposition.
-- **Drawing & Editing Tools**:
-  - **Move (`V`)**: Select, drag, or delete (`Delete` / `Backspace`) existing annotations and pins.
-  - **Arrow (`A`)**, **Box (`R`)**, **Circle (`O`)**, **Pen (`D`)**, **Highlighter (`H`)**, **Text (`T`)**
-  - **Blur / Redact (`B`)**: Pixelate sensitive regions in screenshots.
-  - **Crop (`C`)**: Crop the image while automatically shifting existing pins and annotations.
-- **Zoom & History**: Zoom (`-`, `Fit`, `+`) and 50-step **Undo / Redo** (`Ctrl+Z` / `Ctrl+Shift+Z`).
-- **Chat Integration**:
-  - **Attach to Next Message**: Attaches structured positional comments and the annotated PNG (`annotator://latest/image.png`) to your next Antigravity chat prompt via `updateModelContext`.
-  - **Send to Chat**: Posts the annotated summary directly into the conversation.
-  - **Copy PNG** & **Download**: Export to clipboard or disk anytime.
-- **ADB & `scrcpy` Phone Mirroring**:
-  - Automatically detects connected Android devices via `adb devices -l`.
-  - Optionally auto-launches a native **`scrcpy`** window when a phone connects.
-  - Streams a **Live Screen** preview right inside the side pane and lets you click **Snapshot Phone** to freeze a frame onto the annotation canvas.
+- **Positional Comments (`Pin`, `Box`, `Arrow`)**:
+  - **Pin (`P`)**: Click anywhere to drop a numbered pin (`1`, `2`, `3`...) with an auto-focused comment box and exact `%` / `px` coordinates.
+  - **Box (`R` / `U`)**: Drag an area box with a numbered badge and auto-focused area comment.
+  - **Arrow (`A`)**: Drag a pointer arrow with a centered numbered badge and auto-focused comment.
+- **Precision Editing Tools**:
+  - **Move (`V`)**: Select, drag, and resize Box corners / Arrow endpoints, or press `Delete` to remove.
+  - **Circle (`O`)**, **Pen (`D`)**, **Highlighter (`H`)**, **Blur / Redact (`B`)**, **Text (`T`)**, **Crop (`C`)**
+  - **Magnifier / Loupe (`M`)**: Drag a `2.2×` zoomed circular callout over fine UI details.
+  - **Eyedropper (`I`) & Custom Color**: Sample any pixel color directly from the image.
+- **Photoshop-Style Viewport**:
+  - **Mouse Wheel** zoom around cursor (`10%`–`600%`), **Space + Drag** / **Middle-click Drag** pan, `0` Fit, `1` `100%`, `[` / `]` stroke size.
+  - Pale checkerboard background (toggleable in Settings) and image drop shadow.
+- **Multi-Image Tabs & Split Compare**:
+  - Open multiple images (`+ New Image`), drag tabs to reorder, middle-click to close, and click **Attach all N images to Next Message** (`Ctrl+Enter`) to send all annotated PNGs and comments together.
+  - **Compare**: Side-by-side draggable split-slider diff between any two open image tabs.
+- **Android / ADB Integration**:
+  - Automatically detects connected Android devices silently in the background (no console windows; hidden when no device is connected).
+  - Supports multi-device switching, **Live Screen** preview with **tap & swipe** (`adb shell input`), and one-click **Snapshot Phone**.
+- **Persistent Settings**: Preferences (`New tab on paste`, `Clear tabs after attach`, `Disable checkerboard`, `Disable Android capture`) persist across reloads.
 
 ## Prerequisites
 
 - **Node.js** 18+ (tested on Node 26)
-- **Optional (for Android phone mirroring/snapshots)**: [`adb`](https://developer.android.com/tools/adb) and [`scrcpy`](https://github.com/Genymobile/scrcpy) installed and available on `PATH`.
+- **Optional (for Android device capture)**: [`adb`](https://developer.android.com/tools/adb) installed and available on `PATH`.
 
 ## Installation
 
@@ -63,26 +67,35 @@ An interactive side-pane **MCP App** plugin for **Google Antigravity** to annota
 
 | Key | Action |
 | --- | --- |
-| `V` | Move / Select |
+| `V` | Move / Select / Resize |
 | `P` | Positional Comment Pin |
-| `A` | Arrow |
-| `R` | Rectangle / Box |
+| `A` | Arrow Comment |
+| `R` / `U` | Area Comment Box |
 | `O` | Circle / Ellipse |
 | `D` | Freehand Pen |
 | `H` | Highlighter |
 | `B` | Blur / Redact |
+| `M` | Magnifier Loupe |
+| `I` | Eyedropper Color Picker |
 | `T` | Text Label |
 | `C` | Crop |
-| `Ctrl+Z` | Undo |
-| `Ctrl+Shift+Z` / `Ctrl+Y` | Redo |
-| `Delete` / `Backspace` | Delete selected annotation or pin |
+| `[` / `]` | Decrease / Increase Stroke Size |
+| `Wheel` / `+` / `-` | Zoom In / Out |
+| `0` / `1` | Fit to View / 100% |
+| `Space + Drag` | Pan Canvas |
+| `Middle-click Tab` | Close Tab |
+| `Ctrl+Z` / `Ctrl+Shift+Z` | Undo / Redo |
+| `Ctrl+C` / `Ctrl+S` | Copy PNG / Download PNG |
+| `Ctrl+O` / `Ctrl+Enter` | Load Image / Attach to Next Message |
+| `Delete` / `Backspace` | Delete Selected Annotation or Comment |
+| `Esc` | Deselect / Close Dialogs |
 
 ## Project Structure
 
 - `plugin.json` — Antigravity plugin manifest
 - `mcp_config.json` — MCP server configuration (`annotator`)
-- `server.mjs` — Node.js MCP server (`open_annotator`, `get_session`, `save_session`, `adb_status`, `adb_screenshot`, `adb_launch_scrcpy`)
-- `src/index.html` & `src/app.js` — Canvas editor, positional comments UI, and ADB/scrcpy integration
+- `server.mjs` — Node.js MCP server (`open_annotator`, `get_session`, `save_session`, `save_settings`, `adb_status`, `adb_screenshot`, `adb_input`)
+- `src/index.html` & `src/app.js` — Canvas editor, positional comments UI, and ADB integration
 - `build-ui.mjs` — Bundles the UI into a self-contained `dist/app.html` using `esbuild`
 
 ## License
