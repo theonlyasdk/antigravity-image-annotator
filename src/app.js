@@ -49,6 +49,7 @@ const btnRedo = document.getElementById("btn-redo");
 const btnClear = document.getElementById("btn-clear");
 const btnLoad = document.getElementById("btn-load");
 const btnChoose = document.getElementById("btn-choose");
+const btnPaste = document.getElementById("btn-paste");
 const btnCopy = document.getElementById("btn-copy");
 const btnDownload = document.getElementById("btn-download");
 const btnAttach = document.getElementById("btn-attach");
@@ -66,10 +67,8 @@ const textOk = document.getElementById("text-ok");
 const textCancel = document.getElementById("text-cancel");
 const adbDot = document.getElementById("adb-dot");
 const adbStatusText = document.getElementById("adb-status-text");
-const chkAutoScrcpy = document.getElementById("chk-auto-scrcpy");
 const btnAdbLive = document.getElementById("btn-adb-live");
 const btnAdbSnap = document.getElementById("btn-adb-snap");
-const btnAdbScrcpy = document.getElementById("btn-adb-scrcpy");
 const livePreviewWrap = document.getElementById("live-preview-wrap");
 const liveImg = document.getElementById("live-img");
 const tabsBar = document.getElementById("tabs-bar");
@@ -216,11 +215,13 @@ async function switchToTab(tabId) {
 
   if (sourceDataUrl) {
     await loadImageFromDataUrl(sourceDataUrl, false);
+    setStatus(`${fileName} (${sourceImage.naturalWidth}×${sourceImage.naturalHeight})`);
   } else {
     sourceImage = null;
     stopLiveMode();
     canvasWrap.style.display = "none";
     dropzone.style.display = "block";
+    setStatus("");
     updateButtons();
     renderCommentsList();
   }
@@ -237,7 +238,7 @@ async function closeTab(tabId) {
     activeTabId = null;
     await switchToTab(fresh.id);
     scheduleSave(false);
-    setStatus("Closed image — ready for a new image");
+    setStatus("");
     return;
   }
 
@@ -257,7 +258,7 @@ btnNewTab.addEventListener("click", async () => {
   const newTab = createEmptyTab();
   tabs.push(newTab);
   await switchToTab(newTab.id);
-  setStatus("New tab ready — paste, drop, or snapshot an image");
+  setStatus("");
 });
 
 async function loadSessionFromServer() {
@@ -277,20 +278,21 @@ async function loadSessionFromServer() {
           : tabs[0].id;
       activeTabId = null;
       await switchToTab(targetId);
-      setStatus(`Loaded ${tabs.length} image tab${tabs.length === 1 ? "" : "s"}`);
     } else {
       const first = createEmptyTab();
       tabs = [first];
       activeTabId = first.id;
       renderTabsBar();
-      setStatus("Ready — paste or drop an image");
+      renderCommentsList();
+      setStatus("");
     }
   } catch {
     const first = createEmptyTab();
     tabs = [first];
     activeTabId = first.id;
     renderTabsBar();
-    setStatus("Ready — paste or drop an image");
+    renderCommentsList();
+    setStatus("");
   }
 }
 
@@ -404,7 +406,7 @@ function updateButtons() {
   btnSend.disabled = !anyLoaded;
   btnAttach.textContent =
     loadedTabs.length > 1
-      ? `Attach All (${loadedTabs.length}) to Next Message`
+      ? `Attach all ${loadedTabs.length} images to Next Message`
       : "Attach to Next Message";
   btnUndo.disabled = undoStack.length === 0;
   btnRedo.disabled = redoStack.length === 0;
@@ -604,7 +606,9 @@ function drawPin(targetCtx, item, index, isSelected, scaleFactor = 1) {
   }
   if (kind === "arrow") {
     drawAnnotation(targetCtx, { ...item, type: "arrow" }, scaleFactor, isSelected);
-    drawBadge(targetCtx, item.x1, item.y1, String(index + 1), item.color, isSelected, scaleFactor);
+    const mx = (item.x1 + item.x2) / 2;
+    const my = (item.y1 + item.y2) / 2;
+    drawBadge(targetCtx, mx, my, String(index + 1), item.color, isSelected, scaleFactor);
     return;
   }
   drawBadge(targetCtx, item.x, item.y, String(index + 1), item.color, isSelected, scaleFactor);
@@ -753,7 +757,13 @@ function renderCommentsList() {
   commentCount.textContent = String(comments.length);
   if (comments.length === 0) {
     commentsList.innerHTML =
-      '<div class="comment-empty">Select the <strong>Pin</strong> tool and click anywhere on the image to add a positional comment.</div>';
+      `<div class="comment-empty">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+          <path d="M12 7v6M9 10h6"/>
+        </svg>
+        <div>Use <strong>Pin</strong>, <strong>Box</strong>, or <strong>Arrow</strong> on the image to add positional comments.</div>
+      </div>`;
     return;
   }
 
@@ -1231,6 +1241,23 @@ btnClear.addEventListener("click", () => {
 
 btnLoad.addEventListener("click", () => fileInput.click());
 btnChoose.addEventListener("click", () => fileInput.click());
+btnPaste.addEventListener("click", async () => {
+  try {
+    const items = await navigator.clipboard.read();
+    for (const item of items) {
+      const imgType = item.types.find((t) => t.startsWith("image/"));
+      if (imgType) {
+        const blob = await item.getType(imgType);
+        const file = new File([blob], "pasted-image.png", { type: imgType });
+        handleFile(file);
+        return;
+      }
+    }
+    setStatus("No image found in clipboard");
+  } catch {
+    setStatus("Press Ctrl+V to paste an image from clipboard");
+  }
+});
 fileInput.addEventListener("change", (e) => {
   if (e.target.files?.[0]) handleFile(e.target.files[0]);
   fileInput.value = "";
@@ -1436,14 +1463,10 @@ async function pollAdbOnce() {
       activeDevice = ready;
       adbDot.className = "adb-dot connected";
       adbStatusText.textContent = `${ready.model} (${ready.serial})`;
-      btnAdbScrcpy.textContent = ready.scrcpyRunning ? "scrcpy Running" : "Launch scrcpy";
 
-      // Auto-trigger on newly connected phone
+      // Auto-trigger live preview on newly connected phone if no image is loaded
       if (lastKnownConnectedSerial !== ready.serial) {
         lastKnownConnectedSerial = ready.serial;
-        if (chkAutoScrcpy.checked && !ready.scrcpyRunning) {
-          launchScrcpy(ready);
-        }
         if (!sourceImage && !isLiveMode) {
           startLiveMode();
         }
@@ -1471,7 +1494,6 @@ function updateAdbButtons() {
   const ready = Boolean(activeDevice);
   btnAdbLive.disabled = !ready;
   btnAdbSnap.disabled = !ready;
-  btnAdbScrcpy.disabled = !ready;
   btnAdbLive.classList.toggle("active", isLiveMode);
   btnAdbLive.textContent = isLiveMode ? "Stop Live" : "Live Screen";
 }
@@ -1557,8 +1579,6 @@ btnAdbLive.addEventListener("click", () => {
   if (isLiveMode) stopLiveMode();
   else startLiveMode();
 });
-
-btnAdbScrcpy.addEventListener("click", () => launchScrcpy());
 
 btnAdbSnap.addEventListener("click", async () => {
   if (!activeDevice) return;

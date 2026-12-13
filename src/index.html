@@ -209,11 +209,23 @@
       gap: 8px;
     }
     .comment-empty {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
       color: var(--fg-2);
       font-size: 12px;
-      padding: 12px;
+      padding: 18px;
       text-align: center;
       line-height: 1.45;
+    }
+    .comment-empty svg {
+      width: 28px;
+      height: 28px;
+      color: var(--fg-3);
+      opacity: 0.85;
     }
     .comment-card {
       background: var(--bg-1);
@@ -388,9 +400,9 @@
 
     .tabs-bar {
       display: flex;
-      align-items: center;
+      align-items: flex-end;
       gap: 4px;
-      padding: 5px 10px;
+      padding: 6px 10px 0 10px;
       background: var(--bg-2);
       border-bottom: 1px solid var(--border-1);
       overflow-x: auto;
@@ -400,21 +412,31 @@
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      padding: 4px 8px;
-      border-radius: 6px;
-      background: var(--bg-1);
-      border: 1px solid var(--border-1);
+      padding: 6px 10px;
+      border-radius: 8px 8px 0 0;
+      background: transparent;
+      border: 1px solid transparent;
+      border-bottom: none;
       color: var(--fg-2);
       font-size: 12px;
       cursor: pointer;
       white-space: nowrap;
       max-width: 190px;
     }
+    .image-tab:hover:not(.active) {
+      background: rgba(255, 255, 255, 0.04);
+    }
     .image-tab.active {
-      background: var(--bg-3);
-      border-color: var(--accent);
+      background: var(--bg-1);
+      border-color: var(--border-1);
+      border-bottom: 1px solid var(--bg-1);
+      margin-bottom: -1px;
+      padding-bottom: 7px;
       color: var(--fg-1);
       font-weight: 600;
+    }
+    #btn-new-tab {
+      margin-bottom: 4px;
     }
     .image-tab-name {
       overflow: hidden;
@@ -504,13 +526,8 @@
         <span id="adb-status-text">Checking ADB devices...</span>
       </div>
       <div class="adb-actions">
-        <label class="adb-toggle" title="Automatically launch scrcpy when a phone connects">
-          <input type="checkbox" id="chk-auto-scrcpy" />
-          Auto scrcpy
-        </label>
         <button id="btn-adb-live" class="ghost" disabled>Live Screen</button>
         <button id="btn-adb-snap" class="primary" disabled>Snapshot Phone</button>
-        <button id="btn-adb-scrcpy" class="ghost" disabled>Launch scrcpy</button>
       </div>
     </div>
 
@@ -529,7 +546,10 @@
         <div class="dropzone" id="dropzone">
           <h3>Drop or Paste an Image</h3>
           <p>Press <strong>Ctrl+V</strong> to paste a screenshot, drag an image file here, choose a file, or connect your Android phone via USB/ADB.</p>
-          <button id="btn-choose" class="primary">Choose Image</button>
+          <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
+            <button id="btn-choose" class="primary">Choose Image</button>
+            <button id="btn-paste" class="ghost">Paste Image</button>
+          </div>
         </div>
         <div class="live-preview-wrap" id="live-preview-wrap">
           <div class="live-badge">● LIVE PHONE SCREEN</div>
@@ -545,14 +565,12 @@
           <span>Positional Comments</span>
           <span id="comment-count" class="coords">0</span>
         </div>
-        <div class="comments-list" id="comments-list">
-          <div class="comment-empty">Select the <strong>Pin</strong> tool and click anywhere on the image to add a positional comment.</div>
-        </div>
+        <div class="comments-list" id="comments-list"></div>
       </div>
     </div>
 
     <div class="footer">
-      <div class="status" id="status">Ready — paste or drop an image</div>
+      <div class="status" id="status"></div>
       <div class="footer-actions">
         <button id="btn-copy" class="ghost" disabled>Copy PNG</button>
         <button id="btn-download" class="ghost" disabled>Download</button>
