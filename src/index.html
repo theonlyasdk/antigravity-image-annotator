@@ -386,6 +386,7 @@
       overflow: hidden;
     }
     .settings-tabs {
+      position: relative;
       display: flex;
       border-bottom: 1px solid var(--border-1);
       background: var(--bg-1);
@@ -394,24 +395,31 @@
       flex: 1;
       background: transparent;
       border: none;
-      border-bottom: 2px solid transparent;
       border-radius: 0;
       padding: 8px 10px;
       font-size: 12px;
       color: var(--fg-2);
       justify-content: center;
+      transition: color 0.15s;
     }
     .settings-tab.active {
       color: var(--fg-1);
-      border-bottom-color: var(--accent);
       background: transparent;
       font-weight: 600;
     }
+    .settings-tab-indicator {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      height: 2px;
+      background: var(--accent);
+      transition: transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1), width 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+      pointer-events: none;
+    }
     .settings-body {
       padding: 10px 12px;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
+      overflow: hidden;
+      transition: height 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
     }
     .settings-pane {
       display: none;
@@ -726,8 +734,9 @@
     <div class="settings-tabs">
       <button class="settings-tab active" data-settings-tab="general">General</button>
       <button class="settings-tab" data-settings-tab="shortcuts">Shortcuts</button>
+      <span class="settings-tab-indicator" id="settings-tab-indicator"></span>
     </div>
-    <div class="settings-body">
+    <div class="settings-body" id="settings-body">
       <div class="settings-pane active" data-settings-pane="general">
         <label class="setting-row">
           <span>New tab on paste</span>

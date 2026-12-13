@@ -82,6 +82,8 @@ const tabsBar = document.getElementById("tabs-bar");
 const btnNewTab = document.getElementById("btn-new-tab");
 const btnSettings = document.getElementById("btn-settings");
 const settingsPopover = document.getElementById("settings-popover");
+const settingsBody = document.getElementById("settings-body");
+const settingsTabIndicator = document.getElementById("settings-tab-indicator");
 const optNewTabPaste = document.getElementById("opt-new-tab-paste");
 const optClearAfterAttach = document.getElementById("opt-clear-after-attach");
 const optDisableCheckerboard = document.getElementById("opt-disable-checkerboard");
@@ -1481,11 +1483,21 @@ window.addEventListener("paste", async (e) => {
   }
 });
 
+function updateSettingsIndicator() {
+  const activeBtn = settingsPopover.querySelector(".settings-tab.active");
+  if (!activeBtn) return;
+  settingsTabIndicator.style.width = `${activeBtn.offsetWidth}px`;
+  settingsTabIndicator.style.transform = `translateX(${activeBtn.offsetLeft}px)`;
+}
+
 // Settings popover
 btnSettings.addEventListener("click", (e) => {
   e.stopPropagation();
   const isOpen = settingsPopover.style.display === "flex";
   settingsPopover.style.display = isOpen ? "none" : "flex";
+  if (!isOpen) {
+    requestAnimationFrame(updateSettingsIndicator);
+  }
 });
 
 settingsPopover.addEventListener("click", (e) => e.stopPropagation());
@@ -1493,15 +1505,32 @@ window.addEventListener("click", () => {
   settingsPopover.style.display = "none";
 });
 
+settingsBody.addEventListener("transitionend", (e) => {
+  if (e.propertyName === "height") {
+    settingsBody.style.height = "";
+  }
+});
+
 settingsPopover.querySelectorAll(".settings-tab").forEach((tabBtn) => {
   tabBtn.addEventListener("click", () => {
+    if (tabBtn.classList.contains("active")) return;
     const target = tabBtn.dataset.settingsTab;
+    const startH = settingsBody.offsetHeight;
+    settingsBody.style.height = `${startH}px`;
+
     settingsPopover.querySelectorAll(".settings-tab").forEach((b) => {
       b.classList.toggle("active", b === tabBtn);
     });
     settingsPopover.querySelectorAll(".settings-pane").forEach((p) => {
       p.classList.toggle("active", p.dataset.settingsPane === target);
     });
+    updateSettingsIndicator();
+
+    settingsBody.style.height = "auto";
+    const endH = settingsBody.offsetHeight;
+    settingsBody.style.height = `${startH}px`;
+    void settingsBody.offsetHeight;
+    settingsBody.style.height = `${endH}px`;
   });
 });
 
