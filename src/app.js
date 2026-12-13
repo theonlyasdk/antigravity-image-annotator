@@ -80,6 +80,10 @@ const livePreviewWrap = document.getElementById("live-preview-wrap");
 const liveImg = document.getElementById("live-img");
 const tabsBar = document.getElementById("tabs-bar");
 const btnNewTab = document.getElementById("btn-new-tab");
+const btnSettings = document.getElementById("btn-settings");
+const settingsPopover = document.getElementById("settings-popover");
+const optNewTabPaste = document.getElementById("opt-new-tab-paste");
+const optClearAfterAttach = document.getElementById("opt-clear-after-attach");
 
 // ADB state
 let activeDevice = null;
@@ -622,8 +626,11 @@ function drawBadge(targetCtx, x, y, label, color, isSelected, scaleFactor = 1) {
   targetCtx.fillStyle = "#ffffff";
   targetCtx.font = `700 ${13 * scaleFactor}px system-ui, sans-serif`;
   targetCtx.textAlign = "center";
-  targetCtx.textBaseline = "middle";
-  targetCtx.fillText(label, x, y + 0.5 * scaleFactor);
+  targetCtx.textBaseline = "alphabetic";
+  const m = targetCtx.measureText(label);
+  const ascent = m.actualBoundingBoxAscent ?? 9 * scaleFactor;
+  const descent = m.actualBoundingBoxDescent ?? 0;
+  targetCtx.fillText(label, x, y + (ascent - descent) / 2);
   targetCtx.restore();
 }
 
@@ -1453,12 +1460,18 @@ stage.addEventListener("drop", (e) => {
   if (file) handleFile(file);
 });
 
-window.addEventListener("paste", (e) => {
+window.addEventListener("paste", async (e) => {
   const items = e.clipboardData?.items || [];
   for (const item of items) {
     if (item.type.startsWith("image/")) {
       const file = item.getAsFile();
       if (file) {
+        if (optNewTabPaste.checked && sourceDataUrl) {
+          syncActiveTabToArray();
+          const newTab = createEmptyTab();
+          tabs.push(newTab);
+          await switchToTab(newTab.id);
+        }
         handleFile(file);
         break;
       }
@@ -1466,7 +1479,32 @@ window.addEventListener("paste", (e) => {
   }
 });
 
+// Settings popover
+btnSettings.addEventListener("click", (e) => {
+  e.stopPropagation();
+  const isOpen = settingsPopover.style.display === "flex";
+  settingsPopover.style.display = isOpen ? "none" : "flex";
+});
+
+settingsPopover.addEventListener("click", (e) => e.stopPropagation());
+window.addEventListener("click", () => {
+  settingsPopover.style.display = "none";
+});
+
+settingsPopover.querySelectorAll(".settings-tab").forEach((tabBtn) => {
+  tabBtn.addEventListener("click", () => {
+    const target = tabBtn.dataset.settingsTab;
+    settingsPopover.querySelectorAll(".settings-tab").forEach((b) => {
+      b.classList.toggle("active", b === tabBtn);
+    });
+    settingsPopover.querySelectorAll(".settings-pane").forEach((p) => {
+      p.classList.toggle("active", p.dataset.settingsPane === target);
+    });
+  });
+});
+
 // Export / Copy / Attach / Send
+let copyResetTimer = null;
 btnCopy.addEventListener("click", async () => {
   if (!sourceImage) return;
   try {
@@ -1474,10 +1512,14 @@ btnCopy.addEventListener("click", async () => {
     const res = await fetch(dataUrl);
     const blob = await res.blob();
     await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
-    setStatus("Copied annotated PNG to clipboard!");
-  } catch (err) {
-    setStatus(`Clipboard copy failed: ${err?.message || err}`);
+    btnCopy.textContent = "Copied!";
+  } catch {
+    btnCopy.textContent = "Copy failed";
   }
+  if (copyResetTimer) clearTimeout(copyResetTimer);
+  copyResetTimer = setTimeout(() => {
+    btnCopy.textContent = "Copy PNG";
+  }, 1800);
 });
 
 btnDownload.addEventListener("click", () => {
@@ -1531,6 +1573,13 @@ btnAttach.addEventListener("click", async () => {
     ];
     await app.updateModelContext({ content });
     setStatus(`Attached ${loadedTabs.length} annotated image${loadedTabs.length === 1 ? "" : "s"} to your next message!`);
+    if (optClearAfterAttach.checked) {
+      const fresh = createEmptyTab();
+      tabs = [fresh];
+      activeTabId = null;
+      await switchToTab(fresh.id);
+      scheduleSave(false);
+    }
   } catch (err) {
     setStatus(`Attach failed: ${err?.message || err}`);
   } finally {

@@ -272,13 +272,15 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      width: 18px;
-      height: 18px;
+      width: 19px;
+      height: 19px;
       border-radius: 999px;
       background: var(--danger);
       color: #fff;
       font-weight: 700;
-      font-size: 10px;
+      font-size: 10.5px;
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
       flex-shrink: 0;
     }
     .comment-kind {
@@ -345,6 +347,101 @@
       align-items: center;
       gap: 6px;
       flex-shrink: 0;
+    }
+    .icon-btn {
+      background: transparent;
+      border: none;
+      padding: 4px;
+      border-radius: 4px;
+      color: var(--fg-2);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .icon-btn:hover {
+      color: var(--fg-1);
+      background: transparent;
+      filter: none;
+    }
+    .icon-btn svg {
+      width: 16px;
+      height: 16px;
+    }
+
+    .settings-popover {
+      position: fixed;
+      right: 12px;
+      bottom: 48px;
+      width: 280px;
+      z-index: 30;
+      background: var(--bg-2);
+      border: 1px solid var(--border-1);
+      border-radius: 10px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+      display: none;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .settings-tabs {
+      display: flex;
+      border-bottom: 1px solid var(--border-1);
+      background: var(--bg-1);
+    }
+    .settings-tab {
+      flex: 1;
+      background: transparent;
+      border: none;
+      border-bottom: 2px solid transparent;
+      border-radius: 0;
+      padding: 8px 10px;
+      font-size: 12px;
+      color: var(--fg-2);
+      justify-content: center;
+    }
+    .settings-tab.active {
+      color: var(--fg-1);
+      border-bottom-color: var(--accent);
+      background: transparent;
+      font-weight: 600;
+    }
+    .settings-body {
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .settings-pane {
+      display: none;
+      flex-direction: column;
+      gap: 9px;
+    }
+    .settings-pane.active {
+      display: flex;
+    }
+    .setting-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--fg-1);
+      cursor: pointer;
+    }
+    .shortcut-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--fg-2);
+    }
+    .shortcut-row kbd {
+      background: var(--bg-1);
+      border: 1px solid var(--border-1);
+      border-radius: 4px;
+      padding: 1px 6px;
+      font-size: 11px;
+      color: var(--fg-1);
+      font-family: ui-monospace, monospace;
     }
 
     .text-popover {
@@ -609,6 +706,38 @@
         <button id="btn-download" class="ghost" disabled>Download</button>
         <button id="btn-attach" class="primary" disabled style="display:none">Attach to Next Message</button>
         <button id="btn-send" class="ghost" disabled style="display:none">Send to Chat</button>
+        <button id="btn-settings" class="icon-btn" title="Settings" aria-label="Settings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3"/>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div class="settings-popover" id="settings-popover">
+    <div class="settings-tabs">
+      <button class="settings-tab active" data-settings-tab="general">General</button>
+      <button class="settings-tab" data-settings-tab="shortcuts">Shortcuts</button>
+    </div>
+    <div class="settings-body">
+      <div class="settings-pane active" data-settings-pane="general">
+        <label class="setting-row">
+          <span>New tab on paste</span>
+          <input type="checkbox" id="opt-new-tab-paste" />
+        </label>
+        <label class="setting-row">
+          <span>Clear tabs after attach</span>
+          <input type="checkbox" id="opt-clear-after-attach" />
+        </label>
+      </div>
+      <div class="settings-pane" data-settings-pane="shortcuts">
+        <div class="shortcut-row"><span>Zoom</span><kbd>Wheel / + / -</kbd></div>
+        <div class="shortcut-row"><span>Fit / 100%</span><kbd>0 / 1</kbd></div>
+        <div class="shortcut-row"><span>Pan</span><kbd>Space + Drag</kbd></div>
+        <div class="shortcut-row"><span>Undo / Redo</span><kbd>Ctrl+Z / Y</kbd></div>
+        <div class="shortcut-row"><span>Delete</span><kbd>Del</kbd></div>
       </div>
     </div>
   </div>
