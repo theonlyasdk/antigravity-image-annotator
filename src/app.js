@@ -84,6 +84,8 @@ const btnSettings = document.getElementById("btn-settings");
 const settingsPopover = document.getElementById("settings-popover");
 const optNewTabPaste = document.getElementById("opt-new-tab-paste");
 const optClearAfterAttach = document.getElementById("opt-clear-after-attach");
+const optDisableCheckerboard = document.getElementById("opt-disable-checkerboard");
+const optDisableAdb = document.getElementById("opt-disable-adb");
 
 // ADB state
 let activeDevice = null;
@@ -1503,6 +1505,22 @@ settingsPopover.querySelectorAll(".settings-tab").forEach((tabBtn) => {
   });
 });
 
+optDisableCheckerboard.addEventListener("change", () => {
+  stage.classList.toggle("no-checkerboard", optDisableCheckerboard.checked);
+});
+
+optDisableAdb.addEventListener("change", () => {
+  if (optDisableAdb.checked) {
+    adbBar.style.display = "none";
+    activeDevice = null;
+    lastKnownConnectedSerial = null;
+    stopLiveMode();
+    updateAdbButtons();
+  } else {
+    pollAdbOnce();
+  }
+});
+
 // Export / Copy / Attach / Send
 let copyResetTimer = null;
 btnCopy.addEventListener("click", async () => {
@@ -1614,8 +1632,9 @@ btnSend.addEventListener("click", async () => {
   }
 });
 
-// ADB & scrcpy integration
+// ADB integration
 async function pollAdbOnce() {
+  if (optDisableAdb.checked) return;
   try {
     const res = await app.callServerTool({ name: "adb_status", arguments: {} });
     const data = res?.structuredContent;

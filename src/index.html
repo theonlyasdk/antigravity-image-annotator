@@ -136,6 +136,9 @@
       background-position: 0 0, 0 10px, 10px -10px, -10px 0;
       user-select: none;
     }
+    .stage.no-checkerboard {
+      background-image: none;
+    }
     .stage.panning {
       cursor: grab;
     }
@@ -512,6 +515,9 @@
       cursor: pointer;
       user-select: none;
     }
+    .stage.no-checkerboard {
+      background-image: none;
+    }
     .live-preview-wrap {
       display: none;
       flex-direction: column;
@@ -730,6 +736,14 @@
         <label class="setting-row">
           <span>Clear tabs after attach</span>
           <input type="checkbox" id="opt-clear-after-attach" />
+        </label>
+        <label class="setting-row">
+          <span>Disable checkerboard</span>
+          <input type="checkbox" id="opt-disable-checkerboard" />
+        </label>
+        <label class="setting-row">
+          <span>Disable Android capture</span>
+          <input type="checkbox" id="opt-disable-adb" />
         </label>
       </div>
       <div class="settings-pane" data-settings-pane="shortcuts">
