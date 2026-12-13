@@ -88,6 +88,10 @@ const optNewTabPaste = document.getElementById("opt-new-tab-paste");
 const optClearAfterAttach = document.getElementById("opt-clear-after-attach");
 const optDisableCheckerboard = document.getElementById("opt-disable-checkerboard");
 const optDisableAdb = document.getElementById("opt-disable-adb");
+const btnAbout = document.getElementById("btn-about");
+const aboutBackdrop = document.getElementById("about-backdrop");
+const btnAboutClose = document.getElementById("btn-about-close");
+const aboutRepoLink = document.getElementById("about-repo-link");
 
 // ADB state
 let activeDevice = null;
@@ -1379,6 +1383,7 @@ fileInput.addEventListener("change", (e) => {
 // Keyboard shortcuts (ignored when typing in inputs/textareas)
 window.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
+    aboutBackdrop.style.display = "none";
     settingsPopover.style.display = "none";
     if (textPopover.style.display === "flex") {
       pendingTextPos = null;
@@ -1620,6 +1625,28 @@ optDisableAdb.addEventListener("change", () => {
     updateAdbButtons();
   } else {
     pollAdbOnce();
+  }
+});
+
+// About dialog
+btnAbout.addEventListener("click", () => {
+  aboutBackdrop.style.display = "flex";
+});
+btnAboutClose.addEventListener("click", () => {
+  aboutBackdrop.style.display = "none";
+});
+aboutBackdrop.addEventListener("click", (e) => {
+  if (e.target === aboutBackdrop) aboutBackdrop.style.display = "none";
+});
+aboutRepoLink.addEventListener("click", async (e) => {
+  const caps = app.getHostCapabilities() || {};
+  if (caps.openLinks) {
+    e.preventDefault();
+    try {
+      await app.openLink({ url: aboutRepoLink.href });
+    } catch {
+      // fallback
+    }
   }
 });
 

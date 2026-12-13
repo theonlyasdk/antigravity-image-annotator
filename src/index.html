@@ -606,6 +606,75 @@
       color: var(--danger);
     }
 
+    .about-trigger {
+      position: absolute;
+      left: 8px;
+      bottom: 8px;
+      z-index: 8;
+      background: transparent;
+      border: none;
+      padding: 4px;
+      color: var(--fg-2);
+      opacity: 0.18;
+      transition: opacity 0.18s, color 0.18s;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .about-trigger:hover {
+      opacity: 0.9;
+      color: var(--fg-1);
+      background: transparent;
+      filter: none;
+    }
+    .about-trigger svg {
+      width: 14px;
+      height: 14px;
+    }
+
+    .about-modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      background: rgba(0, 0, 0, 0.45);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .about-modal {
+      background: var(--bg-2);
+      border: 1px solid var(--border-1);
+      border-radius: 10px;
+      padding: 16px 18px;
+      width: 100%;
+      max-width: 280px;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.5);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      text-align: center;
+    }
+    .about-modal h4 {
+      margin: 0;
+      font-size: 14px;
+      color: var(--fg-1);
+    }
+    .about-modal p {
+      margin: 0;
+      font-size: 12px;
+      color: var(--fg-2);
+      line-height: 1.45;
+    }
+    .about-modal a {
+      color: var(--accent);
+      text-decoration: none;
+      font-size: 12px;
+    }
+    .about-modal a:hover {
+      text-decoration: underline;
+    }
+
     @media (max-width: 720px) {
       .toolbar {
         padding: 5px 8px;
@@ -770,6 +839,13 @@
         <div class="canvas-wrap" id="canvas-wrap" style="display:none">
           <canvas id="canvas"></canvas>
         </div>
+        <button id="btn-about" class="about-trigger" title="About" aria-label="About">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10"/>
+            <line x1="12" y1="16" x2="12" y2="12"/>
+            <line x1="12" y1="8" x2="12.01" y2="8"/>
+          </svg>
+        </button>
       </div>
 
       <div class="comments-panel">
@@ -841,6 +917,15 @@
     <input type="text" id="text-input" placeholder="Enter label text..." />
     <button id="text-ok" class="primary">Add</button>
     <button id="text-cancel" class="ghost">Cancel</button>
+  </div>
+
+  <div class="about-modal-backdrop" id="about-backdrop">
+    <div class="about-modal" id="about-modal">
+      <h4>Image Annotator</h4>
+      <p>Created by <strong>ASDK</strong> (<code>@theonlyasdk</code>)</p>
+      <a href="https://github.com/theonlyasdk/antigravity-image-annotator" id="about-repo-link" target="_blank" rel="noopener">github.com/theonlyasdk/antigravity-image-annotator</a>
+      <button id="btn-about-close" class="ghost" style="align-self:center;margin-top:4px">Close</button>
+    </div>
   </div>
 
   <input type="file" id="file-input" accept="image/*" style="display:none" />
