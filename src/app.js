@@ -18,10 +18,12 @@ let comments = [];
 let undoStack = [];
 let redoStack = [];
 let currentTool = "pin";
+let previousTool = "pin";
 let currentColor = "#ef4444";
 let currentSize = 6;
 let selectedCommentId = null;
 let selectedAnnotationIndex = null;
+let resizingHandle = null; // { id, handle }
 let zoomMode = "fit"; // "fit" or numeric scale
 let panX = 0;
 let panY = 0;
@@ -73,6 +75,7 @@ const textOk = document.getElementById("text-ok");
 const textCancel = document.getElementById("text-cancel");
 const adbBar = document.getElementById("adb-bar");
 const adbDot = document.getElementById("adb-dot");
+const adbDeviceSelect = document.getElementById("adb-device-select");
 const adbStatusText = document.getElementById("adb-status-text");
 const btnAdbLive = document.getElementById("btn-adb-live");
 const btnAdbSnap = document.getElementById("btn-adb-snap");
@@ -80,6 +83,16 @@ const livePreviewWrap = document.getElementById("live-preview-wrap");
 const liveImg = document.getElementById("live-img");
 const tabsBar = document.getElementById("tabs-bar");
 const btnNewTab = document.getElementById("btn-new-tab");
+const btnCompare = document.getElementById("btn-compare");
+const diffWrap = document.getElementById("diff-wrap");
+const diffBar = document.getElementById("diff-bar");
+const diffSelect = document.getElementById("diff-select");
+const btnDiffClose = document.getElementById("btn-diff-close");
+const diffImgBase = document.getElementById("diff-img-base");
+const diffImgOver = document.getElementById("diff-img-over");
+const diffTop = document.getElementById("diff-top");
+const diffDivider = document.getElementById("diff-divider");
+const customColorInput = document.getElementById("custom-color-input");
 const btnSettings = document.getElementById("btn-settings");
 const settingsPopover = document.getElementById("settings-popover");
 const settingsBody = document.getElementById("settings-body");
@@ -95,10 +108,13 @@ const aboutRepoLink = document.getElementById("about-repo-link");
 
 // ADB state
 let activeDevice = null;
+let selectedAdbSerial = null;
 let lastKnownConnectedSerial = null;
 let isLiveMode = false;
 let liveLoopTimer = null;
 let latestLiveDataUrl = null;
+let dragTabId = null;
+let isDiffMode = false;
 
 function setStatus(msg) {
   statusEl.textContent = msg;
@@ -183,7 +199,28 @@ function renderTabsBar() {
   tabs.forEach((tab, idx) => {
     const el = document.createElement("div");
     el.className = `image-tab${tab.id === activeTabId ? " active" : ""}`;
-    el.title = `${tab.fileName || `Image ${idx + 1}`} (Middle-click to close)`;
+    el.title = `${tab.fileName || `Image ${idx + 1}`} (Middle-click to close, drag to reorder)`;
+    el.draggable = true;
+    el.addEventListener("dragstart", (ev) => {
+      dragTabId = tab.id;
+      ev.dataTransfer.effectAllowed = "move";
+    });
+    el.addEventListener("dragover", (ev) => {
+      if (dragTabId && dragTabId !== tab.id) ev.preventDefault();
+    });
+    el.addEventListener("drop", (ev) => {
+      ev.preventDefault();
+      if (!dragTabId || dragTabId === tab.id) return;
+      const fromIdx = tabs.findIndex((t) => t.id === dragTabId);
+      const toIdx = tabs.findIndex((t) => t.id === tab.id);
+      if (fromIdx !== -1 && toIdx !== -1) {
+        const [moved] = tabs.splice(fromIdx, 1);
+        tabs.splice(toIdx, 0, moved);
+        renderTabsBar();
+        scheduleSave(false);
+      }
+      dragTabId = null;
+    });
     el.addEventListener("click", () => switchToTab(tab.id));
     el.addEventListener("mousedown", (ev) => {
       if (ev.button === 1) ev.preventDefault();
@@ -290,10 +327,35 @@ btnNewTab.addEventListener("click", async () => {
   setStatus("");
 });
 
+function applySavedSettings(s = {}) {
+  optNewTabPaste.checked = Boolean(s.newTabOnPaste);
+  optClearAfterAttach.checked = Boolean(s.clearAfterAttach);
+  optDisableCheckerboard.checked = Boolean(s.disableCheckerboard);
+  optDisableAdb.checked = Boolean(s.disableAdb);
+  stage.classList.toggle("no-checkerboard", optDisableCheckerboard.checked);
+}
+
+async function saveSettingsToServer() {
+  try {
+    await app.callServerTool({
+      name: "save_settings",
+      arguments: {
+        newTabOnPaste: optNewTabPaste.checked,
+        clearAfterAttach: optClearAfterAttach.checked,
+        disableCheckerboard: optDisableCheckerboard.checked,
+        disableAdb: optDisableAdb.checked,
+      },
+    });
+  } catch {
+    // ignore
+  }
+}
+
 async function loadSessionFromServer() {
   try {
     const res = await app.callServerTool({ name: "get_session", arguments: {} });
     const data = res?.structuredContent;
+    if (data?.settings) applySavedSettings(data.settings);
     if (Array.isArray(data?.tabs) && data.tabs.length > 0) {
       tabs = data.tabs.map((t) => ({
         ...createEmptyTab(t.fileName),
@@ -461,6 +523,7 @@ function updateButtons() {
   btnDownload.disabled = !hasImg;
   btnAttach.disabled = !anyLoaded;
   btnSend.disabled = !anyLoaded;
+  btnCompare.style.display = loadedTabs.length >= 2 ? "inline-flex" : "none";
   const isNarrow = window.innerWidth <= 540;
   btnAttach.textContent =
     loadedTabs.length > 1
@@ -573,6 +636,39 @@ function drawAnnotation(targetCtx, item, scaleFactor = 1, isSelected = false) {
     );
     targetCtx.closePath();
     targetCtx.fill();
+  } else if (item.type === "loupe") {
+    if (!sourceImage) return;
+    const r = Math.max(20, Math.hypot(item.x2 - item.x1, item.y2 - item.y1));
+    const zoom = 2.2;
+    const srcSize = (r * 2) / zoom;
+    targetCtx.save();
+    targetCtx.shadowColor = "rgba(0,0,0,0.45)";
+    targetCtx.shadowBlur = 14 * scaleFactor;
+    targetCtx.beginPath();
+    targetCtx.arc(item.x1, item.y1, r, 0, Math.PI * 2);
+    targetCtx.fillStyle = "#000000";
+    targetCtx.fill();
+    targetCtx.clip();
+    targetCtx.drawImage(
+      sourceImage,
+      item.x1 - srcSize / 2,
+      item.y1 - srcSize / 2,
+      srcSize,
+      srcSize,
+      item.x1 - r,
+      item.y1 - r,
+      r * 2,
+      r * 2
+    );
+    targetCtx.restore();
+
+    targetCtx.save();
+    targetCtx.beginPath();
+    targetCtx.arc(item.x1, item.y1, r, 0, Math.PI * 2);
+    targetCtx.lineWidth = Math.max(3, lw * 0.7);
+    targetCtx.strokeStyle = item.color || "#3b82f6";
+    targetCtx.stroke();
+    targetCtx.restore();
   } else if (item.type === "text") {
     const fontSize = Math.max(18 * scaleFactor, lw * 3.5);
     targetCtx.font = `700 ${fontSize}px system-ui, sans-serif`;
@@ -608,6 +704,10 @@ function getAnnotationBounds(item, scaleFactor = 1) {
     }
     return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
   }
+  if (item.type === "loupe") {
+    const r = Math.max(20, Math.hypot(item.x2 - item.x1, item.y2 - item.y1));
+    return { x: item.x1 - r, y: item.y1 - r, w: r * 2, h: r * 2 };
+  }
   if (item.type === "text") {
     const lw = (item.size || 6) * scaleFactor;
     const fontSize = Math.max(18 * scaleFactor, lw * 3.5);
@@ -632,6 +732,87 @@ function moveAnnotation(item, dx, dy) {
     item.x2 += dx;
     item.y2 += dy;
   }
+}
+
+function getCommentHandles(item) {
+  const kind = item.kind || "pin";
+  if (kind === "rect") {
+    return [
+      { key: "nw", x: Math.min(item.x1, item.x2), y: Math.min(item.y1, item.y2) },
+      { key: "ne", x: Math.max(item.x1, item.x2), y: Math.min(item.y1, item.y2) },
+      { key: "sw", x: Math.min(item.x1, item.x2), y: Math.max(item.y1, item.y2) },
+      { key: "se", x: Math.max(item.x1, item.x2), y: Math.max(item.y1, item.y2) },
+    ];
+  }
+  if (kind === "arrow") {
+    return [
+      { key: "p1", x: item.x1, y: item.y1 },
+      { key: "p2", x: item.x2, y: item.y2 },
+    ];
+  }
+  return [];
+}
+
+function drawHandles(targetCtx, item, scaleFactor = 1) {
+  const handles = getCommentHandles(item);
+  if (!handles.length) return;
+  const r = 6 * scaleFactor;
+  targetCtx.save();
+  for (const h of handles) {
+    targetCtx.beginPath();
+    targetCtx.arc(h.x, h.y, r, 0, Math.PI * 2);
+    targetCtx.fillStyle = "#ffffff";
+    targetCtx.fill();
+    targetCtx.lineWidth = 2 * scaleFactor;
+    targetCtx.strokeStyle = "#3b82f6";
+    targetCtx.stroke();
+  }
+  targetCtx.restore();
+}
+
+function findHitHandle(pt) {
+  if (!selectedCommentId || currentTool !== "select") return null;
+  const item = comments.find((c) => c.id === selectedCommentId);
+  if (!item) return null;
+  const scaleFactor = Math.max(1, Math.min(canvas.width, canvas.height) / 720);
+  const hitR = 14 * scaleFactor;
+  for (const h of getCommentHandles(item)) {
+    if (Math.hypot(pt.x - h.x, pt.y - h.y) <= hitR) {
+      return { id: item.id, handle: h.key };
+    }
+  }
+  return null;
+}
+
+function applyHandleDrag(item, handleKey, pt) {
+  if (item.kind === "arrow") {
+    if (handleKey === "p1") { item.x1 = pt.x; item.y1 = pt.y; }
+    else { item.x2 = pt.x; item.y2 = pt.y; }
+    return;
+  }
+  if (item.kind === "rect") {
+    const minX = Math.min(item.x1, item.x2);
+    const maxX = Math.max(item.x1, item.x2);
+    const minY = Math.min(item.y1, item.y2);
+    const maxY = Math.max(item.y1, item.y2);
+    if (handleKey === "nw") { item.x1 = pt.x; item.y1 = pt.y; item.x2 = maxX; item.y2 = maxY; }
+    else if (handleKey === "ne") { item.x1 = minX; item.y1 = pt.y; item.x2 = pt.x; item.y2 = maxY; }
+    else if (handleKey === "sw") { item.x1 = pt.x; item.y1 = minY; item.x2 = maxX; item.y2 = pt.y; }
+    else if (handleKey === "se") { item.x1 = minX; item.y1 = minY; item.x2 = pt.x; item.y2 = pt.y; }
+  }
+}
+
+function sampleColorAt(pt) {
+  if (!sourceImage) return null;
+  const off = document.createElement("canvas");
+  off.width = canvas.width;
+  off.height = canvas.height;
+  const oCtx = off.getContext("2d");
+  oCtx.drawImage(sourceImage, 0, 0);
+  const px = Math.max(0, Math.min(canvas.width - 1, Math.floor(pt.x)));
+  const py = Math.max(0, Math.min(canvas.height - 1, Math.floor(pt.y)));
+  const [r, g, b] = oCtx.getImageData(px, py, 1, 1).data;
+  return "#" + [r, g, b].map((v) => v.toString(16).padStart(2, "0")).join("");
 }
 
 function drawBadge(targetCtx, x, y, label, color, isSelected, scaleFactor = 1) {
@@ -663,6 +844,7 @@ function drawPin(targetCtx, item, index, isSelected, scaleFactor = 1) {
     const bx = Math.min(item.x1, item.x2);
     const by = Math.min(item.y1, item.y2);
     drawBadge(targetCtx, bx, by, String(index + 1), item.color, isSelected, scaleFactor);
+    if (isSelected && currentTool === "select") drawHandles(targetCtx, item, scaleFactor);
     return;
   }
   if (kind === "arrow") {
@@ -670,6 +852,7 @@ function drawPin(targetCtx, item, index, isSelected, scaleFactor = 1) {
     const mx = (item.x1 + item.x2) / 2;
     const my = (item.y1 + item.y2) / 2;
     drawBadge(targetCtx, mx, my, String(index + 1), item.color, isSelected, scaleFactor);
+    if (isSelected && currentTool === "select") drawHandles(targetCtx, item, scaleFactor);
     return;
   }
   drawBadge(targetCtx, item.x, item.y, String(index + 1), item.color, isSelected, scaleFactor);
@@ -983,6 +1166,11 @@ function formatAllTabsSummary(loadedTabs) {
 }
 
 function selectTool(tool) {
+  if (tool !== "eyedropper" && currentTool !== "eyedropper") {
+    previousTool = currentTool;
+  } else if (tool === "eyedropper" && currentTool !== "eyedropper") {
+    previousTool = currentTool;
+  }
   currentTool = tool;
   document
     .querySelectorAll("#tool-buttons button")
@@ -992,8 +1180,8 @@ function selectTool(tool) {
     cropRect = null;
     btnCropApply.disabled = true;
     cropDims.textContent = "Drag to select crop area";
-    renderCanvas();
   }
+  renderCanvas();
 }
 
 // Canvas pointer events
@@ -1008,6 +1196,28 @@ canvas.addEventListener("pointerdown", (e) => {
     canvas.setPointerCapture(e.pointerId);
     renderCanvas();
     return;
+  }
+
+  if (currentTool === "eyedropper") {
+    const hex = sampleColorAt(pt);
+    if (hex) {
+      currentColor = hex;
+      customColorInput.value = hex;
+      document.querySelectorAll("#color-swatches button").forEach((b) => b.classList.remove("active"));
+      setStatus(`Sampled ${hex}`);
+    }
+    selectTool(previousTool || "pin");
+    return;
+  }
+
+  if (currentTool === "select") {
+    const hitH = findHitHandle(pt);
+    if (hitH) {
+      pushHistory();
+      resizingHandle = hitH;
+      canvas.setPointerCapture(e.pointerId);
+      return;
+    }
   }
 
   const hitPin = findHitPin(pt);
@@ -1099,6 +1309,14 @@ canvas.addEventListener("pointermove", (e) => {
     renderCanvas();
     return;
   }
+  if (resizingHandle) {
+    const item = comments.find((c) => c.id === resizingHandle.id);
+    if (item) {
+      applyHandleDrag(item, resizingHandle.handle, pt);
+      renderCanvas();
+    }
+    return;
+  }
   if (draggingPinId) {
     const pin = comments.find((c) => c.id === draggingPinId);
     if (pin && dragLastPt) {
@@ -1125,8 +1343,24 @@ canvas.addEventListener("pointermove", (e) => {
 });
 
 canvas.addEventListener("pointerup", () => {
+  if (resizingHandle) {
+    const id = resizingHandle.id;
+    resizingHandle = null;
+    renderCommentsList();
+    focusCommentTextarea(id);
+    scheduleSave(true);
+    return;
+  }
   if (currentTool === "crop" && isDrawing) {
     isDrawing = false;
+    return;
+  }
+  if (resizingHandle) {
+    const item = comments.find((c) => c.id === resizingHandle.id);
+    if (item) {
+      applyHandleDrag(item, resizingHandle.handle, pt);
+      renderCanvas();
+    }
     return;
   }
   if (draggingPinId) {
@@ -1256,9 +1490,15 @@ document.getElementById("color-swatches").addEventListener("click", (e) => {
   const btn = e.target.closest("button[data-color]");
   if (!btn) return;
   currentColor = btn.dataset.color;
+  customColorInput.value = currentColor;
   document
     .querySelectorAll("#color-swatches button")
     .forEach((b) => b.classList.toggle("active", b === btn));
+});
+
+customColorInput.addEventListener("input", (e) => {
+  currentColor = e.target.value;
+  document.querySelectorAll("#color-swatches button").forEach((b) => b.classList.remove("active"));
 });
 
 document.getElementById("size-buttons").addEventListener("click", (e) => {
@@ -1515,6 +1755,8 @@ window.addEventListener("keydown", (e) => {
     d: "pen",
     h: "highlight",
     b: "blur",
+    m: "loupe",
+    i: "eyedropper",
     t: "text",
     c: "crop",
   };
@@ -1612,11 +1854,16 @@ settingsPopover.querySelectorAll(".settings-tab").forEach((tabBtn) => {
   });
 });
 
+optNewTabPaste.addEventListener("change", saveSettingsToServer);
+optClearAfterAttach.addEventListener("change", saveSettingsToServer);
+
 optDisableCheckerboard.addEventListener("change", () => {
   stage.classList.toggle("no-checkerboard", optDisableCheckerboard.checked);
+  saveSettingsToServer();
 });
 
 optDisableAdb.addEventListener("change", () => {
+  saveSettingsToServer();
   if (optDisableAdb.checked) {
     adbBar.style.display = "none";
     activeDevice = null;
@@ -1626,6 +1873,79 @@ optDisableAdb.addEventListener("change", () => {
   } else {
     pollAdbOnce();
   }
+});
+
+// Split-slider Diff Compare
+let diffSplitPct = 50;
+let isDraggingDiff = false;
+
+function setDiffSplit(pct) {
+  diffSplitPct = Math.max(2, Math.min(98, pct));
+  diffTop.style.clipPath = `inset(0 ${100 - diffSplitPct}% 0 0)`;
+  diffDivider.style.left = `${diffSplitPct}%`;
+}
+
+function openDiffMode() {
+  syncActiveTabToArray();
+  const loaded = tabs.filter((t) => Boolean(t.sourceDataUrl));
+  if (loaded.length < 2) return;
+  const curTab = loaded.find((t) => t.id === activeTabId) || loaded[0];
+  const others = loaded.filter((t) => t.id !== curTab.id);
+
+  diffSelect.innerHTML = "";
+  others.forEach((t, i) => {
+    const opt = document.createElement("option");
+    opt.value = t.id;
+    opt.textContent = t.fileName || `Image ${i + 1}`;
+    diffSelect.appendChild(opt);
+  });
+
+  const target = others[0];
+  isDiffMode = true;
+  stopLiveMode();
+  dropzone.style.display = "none";
+  canvasWrap.style.display = "none";
+  diffBar.style.display = "flex";
+  diffWrap.style.display = "block";
+  diffImgBase.src = curTab.sourceDataUrl;
+  diffImgOver.src = target.sourceDataUrl;
+  setDiffSplit(50);
+  btnCompare.classList.add("active");
+}
+
+function closeDiffMode() {
+  if (!isDiffMode) return;
+  isDiffMode = false;
+  diffBar.style.display = "none";
+  diffWrap.style.display = "none";
+  btnCompare.classList.remove("active");
+  if (sourceImage) canvasWrap.style.display = "flex";
+  else dropzone.style.display = "block";
+}
+
+btnCompare.addEventListener("click", () => {
+  if (isDiffMode) closeDiffMode();
+  else openDiffMode();
+});
+
+btnDiffClose.addEventListener("click", closeDiffMode);
+diffSelect.addEventListener("change", () => {
+  const target = tabs.find((t) => t.id === diffSelect.value);
+  if (target?.sourceDataUrl) diffImgOver.src = target.sourceDataUrl;
+});
+
+diffDivider.addEventListener("pointerdown", (e) => {
+  e.preventDefault();
+  isDraggingDiff = true;
+  diffDivider.setPointerCapture(e.pointerId);
+});
+diffDivider.addEventListener("pointermove", (e) => {
+  if (!isDraggingDiff) return;
+  const r = diffWrap.getBoundingClientRect();
+  setDiffSplit(((e.clientX - r.left) / r.width) * 100);
+});
+diffDivider.addEventListener("pointerup", () => {
+  isDraggingDiff = false;
 });
 
 // About dialog
@@ -1777,24 +2097,49 @@ async function pollAdbOnce() {
     }
 
     const devices = data.devices || [];
-    const ready = devices.find((d) => d.state === "device");
+    const readyDevices = devices.filter((d) => d.state === "device");
     const unauth = devices.find((d) => d.state === "unauthorized");
 
-    if (ready) {
+    if (readyDevices.length > 0) {
       adbBar.style.display = "flex";
-      activeDevice = ready;
+      const chosen =
+        readyDevices.find((d) => d.serial === selectedAdbSerial) || readyDevices[0];
+      selectedAdbSerial = chosen.serial;
+      activeDevice = chosen;
       adbDot.className = "adb-dot connected";
-      adbStatusText.textContent = `${ready.model} (${ready.serial})`;
+
+      if (readyDevices.length > 1) {
+        adbDeviceSelect.style.display = "inline-block";
+        adbStatusText.style.display = "none";
+        const curKey = readyDevices.map((d) => d.serial).join(",");
+        if (adbDeviceSelect.dataset.keys !== curKey) {
+          adbDeviceSelect.dataset.keys = curKey;
+          adbDeviceSelect.innerHTML = "";
+          readyDevices.forEach((d) => {
+            const opt = document.createElement("option");
+            opt.value = d.serial;
+            opt.textContent = `${d.model} (${d.serial})`;
+            adbDeviceSelect.appendChild(opt);
+          });
+        }
+        adbDeviceSelect.value = chosen.serial;
+      } else {
+        adbDeviceSelect.style.display = "none";
+        adbStatusText.style.display = "inline";
+        adbStatusText.textContent = `${chosen.model} (${chosen.serial})`;
+      }
 
       // Auto-trigger live preview on newly connected phone if no image is loaded
-      if (lastKnownConnectedSerial !== ready.serial) {
-        lastKnownConnectedSerial = ready.serial;
+      if (lastKnownConnectedSerial !== chosen.serial) {
+        lastKnownConnectedSerial = chosen.serial;
         if (!sourceImage && !isLiveMode) {
           startLiveMode();
         }
       }
     } else if (unauth) {
       adbBar.style.display = "flex";
+      adbDeviceSelect.style.display = "none";
+      adbStatusText.style.display = "inline";
       activeDevice = null;
       lastKnownConnectedSerial = null;
       adbDot.className = "adb-dot warn";
@@ -1802,6 +2147,7 @@ async function pollAdbOnce() {
       stopLiveMode();
     } else {
       adbBar.style.display = "none";
+      adbDeviceSelect.style.display = "none";
       activeDevice = null;
       lastKnownConnectedSerial = null;
       stopLiveMode();
@@ -1917,6 +2263,44 @@ btnAdbSnap.addEventListener("click", async () => {
     setStatus(`Snapshot failed: ${err?.message || err}`);
   } finally {
     updateAdbButtons();
+  }
+});
+
+adbDeviceSelect.addEventListener("change", () => {
+  selectedAdbSerial = adbDeviceSelect.value;
+  pollAdbOnce();
+});
+
+// Tap & swipe in Live Screen preview
+let livePointerStart = null;
+liveImg.addEventListener("pointerdown", (e) => {
+  if (!isLiveMode || !activeDevice || !liveImg.naturalWidth) return;
+  e.preventDefault();
+  livePointerStart = { x: e.clientX, y: e.clientY };
+});
+
+liveImg.addEventListener("pointerup", async (e) => {
+  if (!livePointerStart || !isLiveMode || !activeDevice || !liveImg.naturalWidth) return;
+  const r = liveImg.getBoundingClientRect();
+  const toDevice = (cx, cy) => ({
+    x: Math.max(0, Math.min(liveImg.naturalWidth, ((cx - r.left) / r.width) * liveImg.naturalWidth)),
+    y: Math.max(0, Math.min(liveImg.naturalHeight, ((cy - r.top) / r.height) * liveImg.naturalHeight)),
+  });
+  const p1 = toDevice(livePointerStart.x, livePointerStart.y);
+  const p2 = toDevice(e.clientX, e.clientY);
+  const dist = Math.hypot(e.clientX - livePointerStart.x, e.clientY - livePointerStart.y);
+  livePointerStart = null;
+
+  try {
+    await app.callServerTool({
+      name: "adb_input",
+      arguments:
+        dist < 10
+          ? { serial: activeDevice.serial, action: "tap", x1: p1.x, y1: p1.y }
+          : { serial: activeDevice.serial, action: "swipe", x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y },
+    });
+  } catch {
+    // ignore input errors
   }
 });
 

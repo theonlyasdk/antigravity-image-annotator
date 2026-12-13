@@ -25,6 +25,7 @@ const dataDir = getDataDir();
 const imagesDir = path.join(dataDir, "images");
 fs.mkdirSync(imagesDir, { recursive: true });
 const sessionFile = path.join(dataDir, "latest-session.json");
+const settingsFile = path.join(dataDir, "settings.json");
 const pendingFile = path.join(dataDir, "pending-source.json");
 const annotatedPngFile = path.join(dataDir, "latest-annotated.png");
 
@@ -246,10 +247,11 @@ server.registerTool(
     }
 
     const saved = readJsonSafe(sessionFile);
+    const settings = readJsonSafe(settingsFile) || {};
     if (saved?.tabs) {
       return {
         content: [{ type: "text", text: "Loaded saved session." }],
-        structuredContent: saved,
+        structuredContent: { ...saved, settings },
       };
     }
     if (saved?.sourceDataUrl) {
@@ -264,6 +266,7 @@ server.registerTool(
             comments: saved.comments || [],
           },
         ],
+        settings,
       };
       return {
         content: [{ type: "text", text: "Loaded migrated session." }],
@@ -272,7 +275,7 @@ server.registerTool(
     }
     return {
       content: [{ type: "text", text: "Empty session." }],
-      structuredContent: { activeTabId: null, tabs: [] },
+      structuredContent: { activeTabId: null, tabs: [], settings },
     };
   }
 );
@@ -459,6 +462,58 @@ server.registerTool(
     return {
       content: [{ type: "text", text: `Launched scrcpy for ${serial}.` }],
       structuredContent: { launched: true, alreadyRunning: false },
+    };
+  }
+);
+
+// 9. App-only: Persist user settings
+server.registerTool(
+  "save_settings",
+  {
+    title: "Save Settings",
+    description: "Persist user preferences to disk.",
+    inputSchema: {
+      newTabOnPaste: z.boolean().optional(),
+      clearAfterAttach: z.boolean().optional(),
+      disableCheckerboard: z.boolean().optional(),
+      disableAdb: z.boolean().optional(),
+    },
+    _meta: { ui: { visibility: ["app"] } },
+  },
+  async (settings) => {
+    fs.writeFileSync(settingsFile, JSON.stringify(settings));
+    return {
+      content: [{ type: "text", text: "Settings saved." }],
+      structuredContent: { ok: true, settings },
+    };
+  }
+);
+
+// 10. App-only: Send tap or swipe to connected ADB device
+server.registerTool(
+  "adb_input",
+  {
+    title: "ADB Input",
+    description: "Send a tap or swipe gesture to the connected Android device.",
+    inputSchema: {
+      serial: z.string(),
+      action: z.enum(["tap", "swipe"]),
+      x1: z.number(),
+      y1: z.number(),
+      x2: z.number().optional(),
+      y2: z.number().optional(),
+    },
+    _meta: { ui: { visibility: ["app"] } },
+  },
+  async ({ serial, action, x1, y1, x2, y2 }) => {
+    const args = ["-s", serial, "shell", "input", action, String(Math.round(x1)), String(Math.round(y1))];
+    if (action === "swipe") {
+      args.push(String(Math.round(x2 ?? x1)), String(Math.round(y2 ?? y1)), "220");
+    }
+    await execFileAsync("adb", args, { timeout: 4000, windowsHide: true });
+    return {
+      content: [{ type: "text", text: `Sent ${action}` }],
+      structuredContent: { ok: true },
     };
   }
 );
