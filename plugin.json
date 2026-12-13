@@ -1,0 +1,10 @@
+{
+  "name": "image-annotator",
+  "displayName": "Image Annotator",
+  "description": "Side-pane image editor and positional comment annotator. Paste, drop, or load an image, draw annotations, drop numbered comment pins, and attach them to your next chat message.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Open the Image Annotator in the side pane",
+    "Annotate this screenshot from my workspace"
+  ]
+}
