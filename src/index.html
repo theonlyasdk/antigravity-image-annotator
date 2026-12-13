@@ -124,9 +124,26 @@
       align-items: center;
       justify-content: center;
       position: relative;
-      padding: 12px;
-      overflow: auto;
-      background: var(--bg-1);
+      padding: 16px;
+      overflow: hidden;
+      background-color: var(--bg-1);
+      background-image:
+        linear-gradient(45deg, rgba(128, 128, 128, 0.08) 25%, transparent 25%),
+        linear-gradient(-45deg, rgba(128, 128, 128, 0.08) 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, rgba(128, 128, 128, 0.08) 75%),
+        linear-gradient(-45deg, transparent 75%, rgba(128, 128, 128, 0.08) 75%);
+      background-size: 20px 20px;
+      background-position: 0 0, 0 10px, 10px -10px, -10px 0;
+      user-select: none;
+    }
+    .stage.panning {
+      cursor: grab;
+    }
+    .stage.panning.dragging {
+      cursor: grabbing;
+    }
+    .stage.panning canvas {
+      cursor: inherit;
     }
 
     .dropzone {
@@ -157,12 +174,12 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      transform-origin: center center;
+      will-change: transform;
     }
     canvas {
       display: block;
-      border-radius: 6px;
-      box-shadow: 0 4px 20px rgba(0,0,0,0.35);
+      border-radius: 4px;
+      box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.08);
       cursor: crosshair;
       touch-action: none;
     }
@@ -203,10 +220,9 @@
     .comments-list {
       flex: 1;
       overflow-y: auto;
-      padding: 8px;
+      padding: 4px 0;
       display: flex;
       flex-direction: column;
-      gap: 8px;
     }
     .comment-empty {
       flex: 1;
@@ -228,17 +244,23 @@
       opacity: 0.85;
     }
     .comment-card {
-      background: var(--bg-1);
-      border: 1px solid var(--border-1);
-      border-radius: 8px;
-      padding: 8px;
+      background: transparent;
+      border: none;
+      border-left: 2px solid transparent;
+      border-bottom: 1px solid rgba(128, 128, 128, 0.14);
+      padding: 10px 12px;
       display: flex;
       flex-direction: column;
-      gap: 6px;
+      gap: 4px;
       cursor: pointer;
+      transition: background 0.12s, border-color 0.12s;
+    }
+    .comment-card:hover {
+      background: rgba(128, 128, 128, 0.06);
     }
     .comment-card.selected {
-      border-color: var(--accent);
+      background: rgba(59, 130, 246, 0.08);
+      border-left-color: var(--accent);
     }
     .comment-card-head {
       display: flex;
@@ -250,34 +272,55 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      width: 20px;
-      height: 20px;
+      width: 18px;
+      height: 18px;
       border-radius: 999px;
       background: var(--danger);
       color: #fff;
       font-weight: 700;
-      font-size: 11px;
+      font-size: 10px;
+      flex-shrink: 0;
     }
-    .coords {
+    .comment-kind {
       color: var(--fg-2);
       font-size: 11px;
-      font-family: ui-monospace, monospace;
+      font-weight: 500;
+    }
+    .comment-del {
+      background: transparent;
+      border: none;
+      color: var(--fg-3);
+      padding: 2px 5px;
+      font-size: 14px;
+      line-height: 1;
+      opacity: 0;
+      transition: opacity 0.12s, color 0.12s;
+    }
+    .comment-card:hover .comment-del,
+    .comment-card.selected .comment-del {
+      opacity: 1;
+    }
+    .comment-del:hover {
+      color: var(--danger);
     }
     .comment-card textarea {
       width: 100%;
-      min-height: 54px;
-      resize: vertical;
-      background: var(--bg-2);
+      min-height: 24px;
+      resize: none;
+      overflow: hidden;
+      background: transparent;
       color: var(--fg-1);
-      border: 1px solid var(--border-1);
-      border-radius: 6px;
-      padding: 6px;
+      border: none;
+      padding: 2px 0 0 24px;
       font-family: inherit;
-      font-size: 12px;
+      font-size: 12.5px;
+      line-height: 1.45;
+    }
+    .comment-card textarea::placeholder {
+      color: var(--fg-3);
     }
     .comment-card textarea:focus {
       outline: none;
-      border-color: var(--accent);
     }
 
     .footer {

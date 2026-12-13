@@ -23,6 +23,12 @@ let currentSize = 6;
 let selectedCommentId = null;
 let selectedAnnotationIndex = null;
 let zoomMode = "fit"; // "fit" or numeric scale
+let panX = 0;
+let panY = 0;
+let spacePressed = false;
+let isStagePanning = false;
+let panStartClient = null;
+let panStartOffset = null;
 
 // Interaction state
 let isDrawing = false;
@@ -334,21 +340,46 @@ async function persistSession(includePng = false, specificTab = null) {
   }
 }
 
-function applyCanvasDisplaySize() {
-  if (!sourceImage) return;
+function getCurrentScale() {
+  if (!sourceImage) return 1;
   if (zoomMode === "fit") {
-    const pad = 24;
+    const pad = 32;
     const availW = Math.max(120, stage.clientWidth - pad);
     const availH = Math.max(120, stage.clientHeight - pad);
-    const scale = Math.min(availW / canvas.width, availH / canvas.height, 1);
-    canvas.style.width = `${Math.round(canvas.width * scale)}px`;
-    canvas.style.height = `${Math.round(canvas.height * scale)}px`;
+    return Math.min(availW / canvas.width, availH / canvas.height, 1);
+  }
+  return zoomMode;
+}
+
+function applyCanvasDisplaySize() {
+  if (!sourceImage) return;
+  const scale = getCurrentScale();
+  canvas.style.width = `${Math.round(canvas.width * scale)}px`;
+  canvas.style.height = `${Math.round(canvas.height * scale)}px`;
+  if (zoomMode === "fit") {
+    panX = 0;
+    panY = 0;
     btnZoomFit.textContent = "Fit";
   } else {
-    canvas.style.width = `${Math.round(canvas.width * zoomMode)}px`;
-    canvas.style.height = `${Math.round(canvas.height * zoomMode)}px`;
-    btnZoomFit.textContent = `${Math.round(zoomMode * 100)}%`;
+    btnZoomFit.textContent = `${Math.round(scale * 100)}%`;
   }
+  canvasWrap.style.transform = `translate(${panX}px, ${panY}px)`;
+}
+
+function zoomAtPoint(nextScale, clientX, clientY) {
+  if (!sourceImage) return;
+  const prevScale = getCurrentScale();
+  const clamped = Math.max(0.1, Math.min(6, nextScale));
+  const rect = canvas.getBoundingClientRect();
+  const centerX = rect.left + rect.width / 2;
+  const centerY = rect.top + rect.height / 2;
+  const dx = clientX - centerX;
+  const dy = clientY - centerY;
+  const ratio = clamped / prevScale;
+  panX += dx * (1 - ratio);
+  panY += dy * (1 - ratio);
+  zoomMode = clamped;
+  applyCanvasDisplaySize();
 }
 
 window.addEventListener("resize", applyCanvasDisplaySize);
@@ -771,27 +802,31 @@ function renderCommentsList() {
   commentsList.innerHTML = "";
   comments.forEach((pin, idx) => {
     const kind = pin.kind || "pin";
-    let coordLabel = "";
+    let kindText = "Pin";
+    let coordTooltip = "";
     if (kind === "rect") {
+      kindText = "Area";
       const x1 = ((Math.min(pin.x1, pin.x2) / canvas.width) * 100).toFixed(0);
       const y1 = ((Math.min(pin.y1, pin.y2) / canvas.height) * 100).toFixed(0);
       const x2 = ((Math.max(pin.x1, pin.x2) / canvas.width) * 100).toFixed(0);
       const y2 = ((Math.max(pin.y1, pin.y2) / canvas.height) * 100).toFixed(0);
-      coordLabel = `Area (${x1}%,${y1}%)–(${x2}%,${y2}%)`;
+      coordTooltip = `Area (${x1}%, ${y1}%) – (${x2}%, ${y2}%)`;
     } else if (kind === "arrow") {
+      kindText = "Arrow";
       const x1 = ((pin.x1 / canvas.width) * 100).toFixed(0);
       const y1 = ((pin.y1 / canvas.height) * 100).toFixed(0);
       const x2 = ((pin.x2 / canvas.width) * 100).toFixed(0);
       const y2 = ((pin.y2 / canvas.height) * 100).toFixed(0);
-      coordLabel = `Arrow (${x1}%,${y1}%)→(${x2}%,${y2}%)`;
+      coordTooltip = `Arrow (${x1}%, ${y1}%) → (${x2}%, ${y2}%)`;
     } else {
       const xPct = ((pin.x / canvas.width) * 100).toFixed(1);
       const yPct = ((pin.y / canvas.height) * 100).toFixed(1);
-      coordLabel = `(${xPct}%, ${yPct}%)`;
+      coordTooltip = `Pin at (${xPct}%, ${yPct}%)`;
     }
 
     const card = document.createElement("div");
     card.className = `comment-card${pin.id === selectedCommentId ? " selected" : ""}`;
+    card.title = coordTooltip;
     card.addEventListener("click", () => {
       selectedCommentId = pin.id;
       selectedAnnotationIndex = null;
@@ -813,17 +848,17 @@ function renderCommentsList() {
     badge.style.background = pin.color || "#ef4444";
     badge.textContent = String(idx + 1);
 
-    const coords = document.createElement("span");
-    coords.className = "coords";
-    coords.textContent = coordLabel;
+    const kindEl = document.createElement("span");
+    kindEl.className = "comment-kind";
+    kindEl.textContent = kindText;
 
     left.appendChild(badge);
-    left.appendChild(coords);
+    left.appendChild(kindEl);
 
     const delBtn = document.createElement("button");
-    delBtn.className = "ghost";
+    delBtn.className = "comment-del";
     delBtn.textContent = "×";
-    delBtn.style.padding = "2px 6px";
+    delBtn.title = "Delete comment";
     delBtn.addEventListener("click", (ev) => {
       ev.stopPropagation();
       pushHistory();
@@ -839,9 +874,14 @@ function renderCommentsList() {
     head.appendChild(delBtn);
 
     const ta = document.createElement("textarea");
-    ta.placeholder = "Describe what to change here...";
+    ta.rows = 1;
+    ta.placeholder = "Add a comment...";
     ta.value = pin.text || "";
     ta.dataset.pinId = pin.id;
+    const autoResize = () => {
+      ta.style.height = "auto";
+      ta.style.height = `${ta.scrollHeight}px`;
+    };
     ta.addEventListener("click", (ev) => {
       ev.stopPropagation();
       if (selectedCommentId !== pin.id) {
@@ -851,12 +891,14 @@ function renderCommentsList() {
     });
     ta.addEventListener("input", (ev) => {
       pin.text = ev.target.value;
+      autoResize();
       scheduleSave(false);
     });
 
     card.appendChild(head);
     card.appendChild(ta);
     commentsList.appendChild(card);
+    autoResize();
   });
 }
 
@@ -926,6 +968,7 @@ function selectTool(tool) {
 // Canvas pointer events
 canvas.addEventListener("pointerdown", (e) => {
   if (!sourceImage) return;
+  if (spacePressed || e.button === 1) return;
   const pt = getCanvasPoint(e);
 
   if (currentTool === "crop") {
@@ -1198,21 +1241,63 @@ document.getElementById("size-buttons").addEventListener("click", (e) => {
 
 btnZoomIn.addEventListener("click", () => {
   if (!sourceImage) return;
-  const cur = zoomMode === "fit" ? canvas.getBoundingClientRect().width / canvas.width : zoomMode;
-  zoomMode = Math.min(3, cur * 1.25);
-  applyCanvasDisplaySize();
+  const r = stage.getBoundingClientRect();
+  zoomAtPoint(getCurrentScale() * 1.25, r.left + r.width / 2, r.top + r.height / 2);
 });
 
 btnZoomOut.addEventListener("click", () => {
   if (!sourceImage) return;
-  const cur = zoomMode === "fit" ? canvas.getBoundingClientRect().width / canvas.width : zoomMode;
-  zoomMode = Math.max(0.2, cur / 1.25);
-  applyCanvasDisplaySize();
+  const r = stage.getBoundingClientRect();
+  zoomAtPoint(getCurrentScale() / 1.25, r.left + r.width / 2, r.top + r.height / 2);
 });
 
 btnZoomFit.addEventListener("click", () => {
   zoomMode = "fit";
   applyCanvasDisplaySize();
+});
+
+// Photoshop-style wheel zoom & Space/Middle-click pan
+stage.addEventListener(
+  "wheel",
+  (e) => {
+    if (!sourceImage) return;
+    e.preventDefault();
+    const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+    zoomAtPoint(getCurrentScale() * factor, e.clientX, e.clientY);
+  },
+  { passive: false }
+);
+
+stage.addEventListener("pointerdown", (e) => {
+  if (!sourceImage) return;
+  if (spacePressed || e.button === 1) {
+    e.preventDefault();
+    isStagePanning = true;
+    panStartClient = { x: e.clientX, y: e.clientY };
+    panStartOffset = { x: panX, y: panY };
+    stage.classList.add("dragging");
+    stage.setPointerCapture(e.pointerId);
+  }
+});
+
+stage.addEventListener("pointermove", (e) => {
+  if (!isStagePanning || !panStartClient || !panStartOffset) return;
+  panX = panStartOffset.x + (e.clientX - panStartClient.x);
+  panY = panStartOffset.y + (e.clientY - panStartClient.y);
+  canvasWrap.style.transform = `translate(${panX}px, ${panY}px)`;
+});
+
+stage.addEventListener("pointerup", (e) => {
+  if (!isStagePanning) return;
+  isStagePanning = false;
+  panStartClient = null;
+  panStartOffset = null;
+  stage.classList.remove("dragging");
+  try {
+    stage.releasePointerCapture(e.pointerId);
+  } catch {
+    // ignore
+  }
 });
 
 btnUndo.addEventListener("click", () => {
@@ -1269,6 +1354,36 @@ window.addEventListener("keydown", (e) => {
   const tag = document.activeElement?.tagName;
   if (tag === "INPUT" || tag === "TEXTAREA") return;
 
+  if (e.code === "Space" && sourceImage) {
+    e.preventDefault();
+    if (!spacePressed) {
+      spacePressed = true;
+      stage.classList.add("panning");
+    }
+    return;
+  }
+  if (e.key === "=" || e.key === "+") {
+    e.preventDefault();
+    btnZoomIn.click();
+    return;
+  }
+  if (e.key === "-") {
+    e.preventDefault();
+    btnZoomOut.click();
+    return;
+  }
+  if (e.key === "0") {
+    e.preventDefault();
+    btnZoomFit.click();
+    return;
+  }
+  if (e.key === "1" && sourceImage) {
+    e.preventDefault();
+    const r = stage.getBoundingClientRect();
+    zoomAtPoint(1, r.left + r.width / 2, r.top + r.height / 2);
+    return;
+  }
+
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
     e.preventDefault();
     if (e.shiftKey) btnRedo.click();
@@ -1316,6 +1431,13 @@ window.addEventListener("keydown", (e) => {
   };
   const mapped = keyMap[e.key.toLowerCase()];
   if (mapped) selectTool(mapped);
+});
+
+window.addEventListener("keyup", (e) => {
+  if (e.code === "Space") {
+    spacePressed = false;
+    stage.classList.remove("panning");
+  }
 });
 
 // Drag & drop + Paste
