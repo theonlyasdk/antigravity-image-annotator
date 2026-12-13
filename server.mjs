@@ -3,7 +3,7 @@ import path from "node:path";
 import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { McpServer, ResourceTemplate } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 
@@ -22,6 +22,8 @@ function getDataDir() {
 }
 
 const dataDir = getDataDir();
+const imagesDir = path.join(dataDir, "images");
+fs.mkdirSync(imagesDir, { recursive: true });
 const sessionFile = path.join(dataDir, "latest-session.json");
 const pendingFile = path.join(dataDir, "pending-source.json");
 const annotatedPngFile = path.join(dataDir, "latest-annotated.png");
@@ -100,6 +102,33 @@ server.registerResource(
       contents: [
         {
           uri: ANNOTATED_IMAGE_URI,
+          mimeType: "image/png",
+          blob: base64,
+        },
+      ],
+    };
+  }
+);
+
+// 2b. Per-tab Annotated Image Resource Template (supports attaching multiple images)
+server.registerResource(
+  "Annotated Image Tab",
+  new ResourceTemplate("annotator://images/{id}.png", { list: undefined }),
+  {
+    description: "An annotated PNG image for a specific tab in the Image Annotator",
+    mimeType: "image/png",
+  },
+  async (uri, { id }) => {
+    const safeId = String(id).replace(/[^a-zA-Z0-9_-]/g, "");
+    const targetFile = path.join(imagesDir, `${safeId}.png`);
+    if (!fs.existsSync(targetFile)) {
+      throw new Error(`Annotated image '${safeId}' not found.`);
+    }
+    const base64 = fs.readFileSync(targetFile).toString("base64");
+    return {
+      contents: [
+        {
+          uri: uri.href,
           mimeType: "image/png",
           blob: base64,
         },
@@ -190,32 +219,74 @@ server.registerTool(
       } catch {
         // ignore
       }
-      fs.writeFileSync(sessionFile, JSON.stringify(pending));
+      const existing = readJsonSafe(sessionFile);
+      const pendingTab = {
+        id: `tab_${Date.now()}`,
+        sourceDataUrl: pending.sourceDataUrl,
+        fileName: pending.fileName,
+        annotations: pending.annotations || [],
+        comments: pending.comments || [],
+      };
+      const merged = existing?.tabs
+        ? {
+            activeTabId: pendingTab.id,
+            tabs: [...existing.tabs, pendingTab],
+            updatedAt: Date.now(),
+          }
+        : {
+            activeTabId: pendingTab.id,
+            tabs: [pendingTab],
+            updatedAt: Date.now(),
+          };
+      fs.writeFileSync(sessionFile, JSON.stringify(merged));
       return {
         content: [{ type: "text", text: "Loaded pending image." }],
-        structuredContent: pending,
+        structuredContent: merged,
       };
     }
 
     const saved = readJsonSafe(sessionFile);
+    if (saved?.tabs) {
+      return {
+        content: [{ type: "text", text: "Loaded saved session." }],
+        structuredContent: saved,
+      };
+    }
+    if (saved?.sourceDataUrl) {
+      const migrated = {
+        activeTabId: "tab_1",
+        tabs: [
+          {
+            id: "tab_1",
+            sourceDataUrl: saved.sourceDataUrl,
+            fileName: saved.fileName || "annotated-image.png",
+            annotations: saved.annotations || [],
+            comments: saved.comments || [],
+          },
+        ],
+      };
+      return {
+        content: [{ type: "text", text: "Loaded migrated session." }],
+        structuredContent: migrated,
+      };
+    }
     return {
-      content: [{ type: "text", text: saved ? "Loaded saved session." : "Empty session." }],
-      structuredContent: saved || { sourceDataUrl: null, annotations: [], comments: [] },
+      content: [{ type: "text", text: "Empty session." }],
+      structuredContent: { activeTabId: null, tabs: [] },
     };
   }
 );
 
-// 5. App-only: Save session & export composite PNG
+// 5. App-only: Save multi-tab session & export composite PNG for a tab
 server.registerTool(
   "save_session",
   {
     title: "Save Annotator Session",
-    description: "Persist the current canvas state and optionally write the exported PNG.",
+    description: "Persist all open image tabs and optionally write the exported PNG for a tab.",
     inputSchema: {
-      sourceDataUrl: z.string().nullable().optional(),
-      fileName: z.string().nullable().optional(),
-      annotations: z.array(z.any()).optional(),
-      comments: z.array(z.any()).optional(),
+      activeTabId: z.string().nullable().optional(),
+      tabs: z.array(z.any()).optional(),
+      exportTabId: z.string().optional(),
       annotatedPngBase64: z.string().optional(),
     },
     _meta: {
@@ -224,27 +295,34 @@ server.registerTool(
       },
     },
   },
-  async ({ sourceDataUrl, fileName, annotations, comments, annotatedPngBase64 }) => {
+  async ({ activeTabId, tabs, exportTabId, annotatedPngBase64 }) => {
     const state = {
-      sourceDataUrl: sourceDataUrl ?? null,
-      fileName: fileName ?? null,
-      annotations: annotations ?? [],
-      comments: comments ?? [],
+      activeTabId: activeTabId ?? null,
+      tabs: tabs ?? [],
       updatedAt: Date.now(),
     };
     fs.writeFileSync(sessionFile, JSON.stringify(state));
 
+    let resourceUri = ANNOTATED_IMAGE_URI;
+    let savedPath = annotatedPngFile;
     if (annotatedPngBase64) {
       const cleanB64 = annotatedPngBase64.replace(/^data:image\/\w+;base64,/, "");
-      fs.writeFileSync(annotatedPngFile, Buffer.from(cleanB64, "base64"));
+      const buf = Buffer.from(cleanB64, "base64");
+      fs.writeFileSync(annotatedPngFile, buf);
+      if (exportTabId) {
+        const safeId = String(exportTabId).replace(/[^a-zA-Z0-9_-]/g, "");
+        savedPath = path.join(imagesDir, `${safeId}.png`);
+        fs.writeFileSync(savedPath, buf);
+        resourceUri = `annotator://images/${safeId}.png`;
+      }
     }
 
     return {
       content: [{ type: "text", text: "Saved session." }],
       structuredContent: {
         ok: true,
-        resourceUri: ANNOTATED_IMAGE_URI,
-        savedPath: annotatedPngFile,
+        resourceUri,
+        savedPath,
       },
     };
   }

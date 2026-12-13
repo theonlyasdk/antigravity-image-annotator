@@ -386,6 +386,60 @@
       color: #10b981;
     }
 
+    .tabs-bar {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 5px 10px;
+      background: var(--bg-2);
+      border-bottom: 1px solid var(--border-1);
+      overflow-x: auto;
+      flex-shrink: 0;
+    }
+    .image-tab {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 8px;
+      border-radius: 6px;
+      background: var(--bg-1);
+      border: 1px solid var(--border-1);
+      color: var(--fg-2);
+      font-size: 12px;
+      cursor: pointer;
+      white-space: nowrap;
+      max-width: 190px;
+    }
+    .image-tab.active {
+      background: var(--bg-3);
+      border-color: var(--accent);
+      color: var(--fg-1);
+      font-weight: 600;
+    }
+    .image-tab-name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .image-tab-badge {
+      background: var(--accent);
+      color: #fff;
+      border-radius: 999px;
+      padding: 0 5px;
+      font-size: 10px;
+      font-weight: 700;
+    }
+    .image-tab-close {
+      background: transparent;
+      border: none;
+      color: var(--fg-2);
+      padding: 0 2px;
+      font-size: 13px;
+      line-height: 1;
+    }
+    .image-tab-close:hover {
+      color: var(--danger);
+    }
+
     @media (max-width: 720px) {
       .workspace {
         flex-direction: column;
@@ -458,6 +512,10 @@
         <button id="btn-adb-snap" class="primary" disabled>Snapshot Phone</button>
         <button id="btn-adb-scrcpy" class="ghost" disabled>Launch scrcpy</button>
       </div>
+    </div>
+
+    <div class="tabs-bar" id="tabs-bar">
+      <button id="btn-new-tab" class="ghost" title="Add another image to attach multiple images at once">+ New Image</button>
     </div>
 
     <div class="workspace">

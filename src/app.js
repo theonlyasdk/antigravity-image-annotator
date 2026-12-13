@@ -7,6 +7,9 @@ import {
 const app = new App({ name: "Image Annotator", version: "1.0.0" }, {});
 
 // State
+let tabs = [];
+let activeTabId = null;
+
 let sourceImage = null;
 let sourceDataUrl = null;
 let fileName = "annotated-image.png";
@@ -69,6 +72,8 @@ const btnAdbSnap = document.getElementById("btn-adb-snap");
 const btnAdbScrcpy = document.getElementById("btn-adb-scrcpy");
 const livePreviewWrap = document.getElementById("live-preview-wrap");
 const liveImg = document.getElementById("live-img");
+const tabsBar = document.getElementById("tabs-bar");
+const btnNewTab = document.getElementById("btn-new-tab");
 
 // ADB state
 let activeDevice = null;
@@ -129,37 +134,185 @@ function restoreState(jsonStr) {
   scheduleSave(true);
 }
 
+function createEmptyTab(name = "Untitled") {
+  return {
+    id: `tab_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    sourceDataUrl: null,
+    fileName: name,
+    annotations: [],
+    comments: [],
+    undoStack: [],
+    redoStack: [],
+    zoomMode: "fit",
+  };
+}
+
+function syncActiveTabToArray() {
+  if (!activeTabId) return;
+  const tab = tabs.find((t) => t.id === activeTabId);
+  if (!tab) return;
+  tab.sourceDataUrl = sourceDataUrl;
+  tab.fileName = fileName;
+  tab.annotations = annotations;
+  tab.comments = comments;
+  tab.undoStack = undoStack;
+  tab.redoStack = redoStack;
+  tab.zoomMode = zoomMode;
+}
+
+function renderTabsBar() {
+  tabsBar.querySelectorAll(".image-tab").forEach((el) => el.remove());
+  tabs.forEach((tab, idx) => {
+    const el = document.createElement("div");
+    el.className = `image-tab${tab.id === activeTabId ? " active" : ""}`;
+    el.title = tab.fileName || `Image ${idx + 1}`;
+    el.addEventListener("click", () => switchToTab(tab.id));
+
+    const nameSpan = document.createElement("span");
+    nameSpan.className = "image-tab-name";
+    const label = tab.sourceDataUrl ? tab.fileName : `Empty ${idx + 1}`;
+    nameSpan.textContent = `${idx + 1}. ${label}`;
+    el.appendChild(nameSpan);
+
+    if (tab.comments?.length > 0) {
+      const badge = document.createElement("span");
+      badge.className = "image-tab-badge";
+      badge.textContent = String(tab.comments.length);
+      el.appendChild(badge);
+    }
+
+    if (tabs.length > 1) {
+      const closeBtn = document.createElement("button");
+      closeBtn.className = "image-tab-close";
+      closeBtn.textContent = "×";
+      closeBtn.title = "Close image tab";
+      closeBtn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        closeTab(tab.id);
+      });
+      el.appendChild(closeBtn);
+    }
+
+    tabsBar.insertBefore(el, btnNewTab);
+  });
+}
+
+async function switchToTab(tabId) {
+  if (tabId === activeTabId) return;
+  syncActiveTabToArray();
+  const target = tabs.find((t) => t.id === tabId);
+  if (!target) return;
+
+  activeTabId = target.id;
+  sourceDataUrl = target.sourceDataUrl;
+  fileName = target.fileName || "annotated-image.png";
+  annotations = target.annotations || [];
+  comments = target.comments || [];
+  undoStack = target.undoStack || [];
+  redoStack = target.redoStack || [];
+  zoomMode = target.zoomMode || "fit";
+  selectedCommentId = null;
+  selectedAnnotationIndex = null;
+
+  if (sourceDataUrl) {
+    await loadImageFromDataUrl(sourceDataUrl, false);
+  } else {
+    sourceImage = null;
+    stopLiveMode();
+    canvasWrap.style.display = "none";
+    dropzone.style.display = "block";
+    updateButtons();
+    renderCommentsList();
+  }
+  renderTabsBar();
+}
+
+async function closeTab(tabId) {
+  if (tabs.length <= 1) return;
+  const idx = tabs.findIndex((t) => t.id === tabId);
+  if (idx === -1) return;
+  tabs.splice(idx, 1);
+  if (activeTabId === tabId) {
+    const next = tabs[Math.max(0, idx - 1)];
+    activeTabId = null;
+    await switchToTab(next.id);
+  } else {
+    renderTabsBar();
+  }
+  scheduleSave(false);
+}
+
+btnNewTab.addEventListener("click", async () => {
+  syncActiveTabToArray();
+  const newTab = createEmptyTab();
+  tabs.push(newTab);
+  await switchToTab(newTab.id);
+  setStatus("New tab ready — paste, drop, or snapshot an image");
+});
+
 async function loadSessionFromServer() {
   try {
     const res = await app.callServerTool({ name: "get_session", arguments: {} });
     const data = res?.structuredContent;
-    if (data?.sourceDataUrl) {
-      annotations = Array.isArray(data.annotations) ? data.annotations : [];
-      comments = Array.isArray(data.comments) ? data.comments : [];
-      fileName = data.fileName || "annotated-image.png";
-      undoStack = [];
-      redoStack = [];
-      await loadImageFromDataUrl(data.sourceDataUrl, false);
-      setStatus(`Loaded ${fileName} (${sourceImage.naturalWidth}×${sourceImage.naturalHeight})`);
+    if (Array.isArray(data?.tabs) && data.tabs.length > 0) {
+      tabs = data.tabs.map((t) => ({
+        ...createEmptyTab(t.fileName),
+        ...t,
+        annotations: Array.isArray(t.annotations) ? t.annotations : [],
+        comments: Array.isArray(t.comments) ? t.comments : [],
+      }));
+      const targetId =
+        data.activeTabId && tabs.some((t) => t.id === data.activeTabId)
+          ? data.activeTabId
+          : tabs[0].id;
+      activeTabId = null;
+      await switchToTab(targetId);
+      setStatus(`Loaded ${tabs.length} image tab${tabs.length === 1 ? "" : "s"}`);
     } else {
+      const first = createEmptyTab();
+      tabs = [first];
+      activeTabId = first.id;
+      renderTabsBar();
       setStatus("Ready — paste or drop an image");
     }
   } catch {
+    const first = createEmptyTab();
+    tabs = [first];
+    activeTabId = first.id;
+    renderTabsBar();
     setStatus("Ready — paste or drop an image");
   }
 }
 
 function scheduleSave(includePng = false) {
+  syncActiveTabToArray();
+  renderTabsBar();
   if (saveTimer) clearTimeout(saveTimer);
   saveTimer = setTimeout(() => persistSession(includePng), 250);
 }
 
-async function persistSession(includePng = false) {
-  if (!sourceDataUrl) return null;
+async function persistSession(includePng = false, specificTab = null) {
+  syncActiveTabToArray();
+  const serializableTabs = tabs.map((t) => ({
+    id: t.id,
+    sourceDataUrl: t.sourceDataUrl,
+    fileName: t.fileName,
+    annotations: t.annotations,
+    comments: t.comments,
+  }));
+  const target = specificTab || tabs.find((t) => t.id === activeTabId);
   try {
-    const payload = { sourceDataUrl, fileName, annotations, comments };
-    if (includePng && sourceImage) {
-      payload.annotatedPngBase64 = renderExportPng();
+    const payload = {
+      activeTabId,
+      tabs: serializableTabs,
+    };
+    if (includePng && target?.sourceDataUrl) {
+      payload.exportTabId = target.id;
+      if (target.id === activeTabId && sourceImage) {
+        payload.annotatedPngBase64 = renderExportPng();
+      } else {
+        payload.annotatedPngBase64 = await renderTabExportPng(target);
+      }
     }
     const res = await app.callServerTool({ name: "save_session", arguments: payload });
     return res?.structuredContent || null;
@@ -231,11 +384,18 @@ function handleFile(file) {
 }
 
 function updateButtons() {
+  syncActiveTabToArray();
   const hasImg = Boolean(sourceImage);
+  const loadedTabs = tabs.filter((t) => Boolean(t.sourceDataUrl));
+  const anyLoaded = loadedTabs.length > 0;
   btnCopy.disabled = !hasImg;
   btnDownload.disabled = !hasImg;
-  btnAttach.disabled = !hasImg;
-  btnSend.disabled = !hasImg;
+  btnAttach.disabled = !anyLoaded;
+  btnSend.disabled = !anyLoaded;
+  btnAttach.textContent =
+    loadedTabs.length > 1
+      ? `Attach All (${loadedTabs.length}) to Next Message`
+      : "Attach to Next Message";
   btnUndo.disabled = undoStack.length === 0;
   btnRedo.disabled = redoStack.length === 0;
   btnClear.disabled = !hasImg || (annotations.length === 0 && comments.length === 0);
@@ -470,6 +630,25 @@ function renderExportPng() {
   return off.toDataURL("image/png");
 }
 
+function renderTabExportPng(tab) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const off = document.createElement("canvas");
+      off.width = img.naturalWidth;
+      off.height = img.naturalHeight;
+      const offCtx = off.getContext("2d");
+      offCtx.drawImage(img, 0, 0);
+      const scaleFactor = Math.max(1, Math.min(off.width, off.height) / 720);
+      (tab.annotations || []).forEach((item) => drawAnnotation(offCtx, item, scaleFactor, false));
+      (tab.comments || []).forEach((pin, idx) => drawPin(offCtx, pin, idx, false, scaleFactor));
+      resolve(off.toDataURL("image/png"));
+    };
+    img.onerror = () => resolve(null);
+    img.src = tab.sourceDataUrl;
+  });
+}
+
 function findHitPin(pt) {
   const scaleFactor = Math.max(1, Math.min(canvas.width, canvas.height) / 720);
   const hitR = 20 * scaleFactor;
@@ -594,22 +773,33 @@ function renderCommentsList() {
   });
 }
 
-function formatCommentsSummary() {
-  const lines = [`Annotated image: ${fileName} (${canvas.width}×${canvas.height}px)`];
-  if (comments.length > 0) {
-    lines.push("", "Positional comments:");
-    comments.forEach((pin, idx) => {
-      const xPct = ((pin.x / canvas.width) * 100).toFixed(1);
-      const yPct = ((pin.y / canvas.height) * 100).toFixed(1);
-      const px = Math.round(pin.x);
-      const py = Math.round(pin.y);
-      const body = (pin.text || "").trim() || "(no comment text)";
-      lines.push(`#${idx + 1} at (${xPct}%, ${yPct}%) [${px}px, ${py}px]: ${body}`);
-    });
-  } else {
-    lines.push("Visual annotations added directly on the image.");
-  }
-  return lines.join("\n");
+function formatAllTabsSummary(loadedTabs) {
+  const sections = loadedTabs.map((tab, tabIdx) => {
+    const tComments = tab.comments || [];
+    const header =
+      loadedTabs.length > 1
+        ? `## Image ${tabIdx + 1}: ${tab.fileName}`
+        : `Annotated image: ${tab.fileName} (${canvas.width}×${canvas.height}px)`;
+    const lines = [header];
+    if (tComments.length > 0) {
+      lines.push("Positional comments:");
+      tComments.forEach((pin, idx) => {
+        const w = tab.id === activeTabId ? canvas.width : 1;
+        const h = tab.id === activeTabId ? canvas.height : 1;
+        const xPct = tab.id === activeTabId ? ((pin.x / w) * 100).toFixed(1) : null;
+        const yPct = tab.id === activeTabId ? ((pin.y / h) * 100).toFixed(1) : null;
+        const px = Math.round(pin.x);
+        const py = Math.round(pin.y);
+        const coordStr = xPct !== null ? `(${xPct}%, ${yPct}%) [${px}px, ${py}px]` : `[${px}px, ${py}px]`;
+        const body = (pin.text || "").trim() || "(no comment text)";
+        lines.push(`#${idx + 1} at ${coordStr}: ${body}`);
+      });
+    } else {
+      lines.push("Visual annotations added directly on the image.");
+    }
+    return lines.join("\n");
+  });
+  return sections.join("\n\n");
 }
 
 function selectTool(tool) {
@@ -1026,55 +1216,77 @@ btnDownload.addEventListener("click", () => {
 });
 
 btnAttach.addEventListener("click", async () => {
-  if (!sourceImage) return;
+  syncActiveTabToArray();
+  const loadedTabs = tabs.filter((t) => Boolean(t.sourceDataUrl));
+  if (loadedTabs.length === 0) return;
+
   btnAttach.disabled = true;
-  setStatus("Saving & attaching to next message...");
+  setStatus(`Saving & attaching ${loadedTabs.length} image(s) to next message...`);
   try {
-    const saved = await persistSession(true);
-    const summary = formatCommentsSummary();
-    const label = `Image Annotations (${comments.length} comment${comments.length === 1 ? "" : "s"})`;
+    const resourceLinks = [];
+    for (let i = 0; i < loadedTabs.length; i++) {
+      const tab = loadedTabs[i];
+      const saved = await persistSession(true, tab);
+      if (saved?.resourceUri) {
+        const cCount = (tab.comments || []).length;
+        resourceLinks.push({
+          type: "resource_link",
+          uri: saved.resourceUri,
+          name: tab.fileName || `annotated-${i + 1}.png`,
+          title: `${tab.fileName || `Image ${i + 1}`} (${cCount} comment${cCount === 1 ? "" : "s"})`,
+          mimeType: "image/png",
+        });
+      }
+    }
+
+    const totalComments = loadedTabs.reduce((acc, t) => acc + (t.comments?.length || 0), 0);
+    const summary = formatAllTabsSummary(loadedTabs);
+    const label =
+      loadedTabs.length > 1
+        ? `Image Annotations (${loadedTabs.length} images, ${totalComments} comments)`
+        : `Image Annotations (${totalComments} comment${totalComments === 1 ? "" : "s"})`;
+
     const content = [
       {
         type: "text",
         text: summary,
         _meta: { "com.google.antigravity/ui": { label } },
       },
+      ...resourceLinks,
     ];
-    if (saved?.resourceUri) {
-      content.push({
-        type: "resource_link",
-        uri: saved.resourceUri,
-        name: "annotated-image.png",
-        title: "Annotated Image",
-        mimeType: "image/png",
-      });
-    }
     await app.updateModelContext({ content });
-    setStatus("Attached to your next chat message!");
+    setStatus(`Attached ${loadedTabs.length} annotated image${loadedTabs.length === 1 ? "" : "s"} to your next message!`);
   } catch (err) {
     setStatus(`Attach failed: ${err?.message || err}`);
   } finally {
-    btnAttach.disabled = false;
+    updateButtons();
   }
 });
 
 btnSend.addEventListener("click", async () => {
-  if (!sourceImage) return;
+  syncActiveTabToArray();
+  const loadedTabs = tabs.filter((t) => Boolean(t.sourceDataUrl));
+  if (loadedTabs.length === 0) return;
+
   btnSend.disabled = true;
-  setStatus("Sending to chat...");
+  setStatus(`Sending ${loadedTabs.length} image(s) to chat...`);
   try {
-    const saved = await persistSession(true);
-    const summary = formatCommentsSummary();
-    const pathNote = saved?.savedPath ? `\n\nSaved PNG: ${saved.savedPath}` : "";
+    const savedPaths = [];
+    for (const tab of loadedTabs) {
+      const saved = await persistSession(true, tab);
+      if (saved?.savedPath) savedPaths.push(saved.savedPath);
+    }
+    const summary = formatAllTabsSummary(loadedTabs);
+    const pathNote = savedPaths.length ? `\n\nSaved PNGs:\n${savedPaths.join("\n")}` : "";
     await app.sendMessage({
       role: "user",
       content: [{ type: "text", text: summary + pathNote }],
     });
-    setStatus("Sent annotations to chat!");
+    setStatus(`Sent ${loadedTabs.length} image${loadedTabs.length === 1 ? "" : "s"} to chat!`);
   } catch (err) {
     setStatus(`Send failed: ${err?.message || err}`);
   } finally {
-    btnSend.disabled = false;
+    updateButtons();
   }
 });
 
