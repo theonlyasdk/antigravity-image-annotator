@@ -400,7 +400,10 @@ function zoomAtPoint(nextScale, clientX, clientY) {
   applyCanvasDisplaySize();
 }
 
-window.addEventListener("resize", applyCanvasDisplaySize);
+window.addEventListener("resize", () => {
+  applyCanvasDisplaySize();
+  updateButtons();
+});
 
 function loadImageFromDataUrl(dataUrl, resetEdits = true) {
   return new Promise((resolve, reject) => {
@@ -454,10 +457,11 @@ function updateButtons() {
   btnDownload.disabled = !hasImg;
   btnAttach.disabled = !anyLoaded;
   btnSend.disabled = !anyLoaded;
+  const isNarrow = window.innerWidth <= 540;
   btnAttach.textContent =
     loadedTabs.length > 1
-      ? `Attach all ${loadedTabs.length} images to Next Message`
-      : "Attach to Next Message";
+      ? (isNarrow ? `Attach All (${loadedTabs.length})` : `Attach all ${loadedTabs.length} images to Next Message`)
+      : (isNarrow ? "Attach" : "Attach to Next Message");
   btnUndo.disabled = undoStack.length === 0;
   btnRedo.disabled = redoStack.length === 0;
   btnClear.disabled = !hasImg || (annotations.length === 0 && comments.length === 0);
@@ -808,6 +812,8 @@ function focusCommentTextarea(pinId) {
 
 function renderCommentsList() {
   commentCount.textContent = String(comments.length);
+  const panel = commentsList.closest(".comments-panel");
+  if (panel) panel.classList.toggle("is-empty", comments.length === 0);
   if (comments.length === 0) {
     commentsList.innerHTML =
       `<div class="comment-empty">

@@ -607,14 +607,82 @@
     }
 
     @media (max-width: 720px) {
+      .toolbar {
+        padding: 5px 8px;
+        gap: 4px;
+      }
+      .tool-group {
+        border-right: none;
+        padding-right: 0;
+        gap: 3px;
+      }
+      .toolbar button {
+        padding: 4px 6px;
+        font-size: 11.5px;
+      }
+      .swatch {
+        width: 15px;
+        height: 15px;
+        min-width: 15px;
+      }
+      .tabs-bar {
+        padding: 4px 8px;
+      }
+      .stage {
+        padding: 8px;
+      }
       .workspace {
         flex-direction: column;
       }
       .comments-panel {
         width: 100%;
-        height: 190px;
+        height: auto;
+        max-height: 30vh;
+        min-height: 92px;
         border-left: none;
         border-top: 1px solid var(--border-1);
+      }
+      .comments-panel.is-empty {
+        min-height: 0;
+      }
+      .comments-panel.is-empty .comment-empty {
+        flex-direction: row;
+        padding: 10px 12px;
+        gap: 8px;
+        text-align: left;
+      }
+      .comments-panel.is-empty .comment-empty svg {
+        width: 18px;
+        height: 18px;
+        flex-shrink: 0;
+      }
+      .comments-header {
+        padding: 6px 10px;
+        font-size: 12px;
+      }
+      .comment-card {
+        padding: 7px 10px;
+      }
+      .footer {
+        padding: 6px 8px;
+        flex-wrap: wrap;
+        gap: 4px;
+      }
+      .status:empty {
+        display: none;
+      }
+      .status {
+        width: 100%;
+        font-size: 11px;
+      }
+      .footer-actions {
+        width: 100%;
+        justify-content: flex-end;
+        gap: 4px;
+      }
+      .footer-actions button:not(.icon-btn) {
+        padding: 4px 7px;
+        font-size: 11.5px;
       }
     }
   </style>
