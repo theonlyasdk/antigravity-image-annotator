@@ -2,6 +2,16 @@
 
 An interactive side-pane **MCP App** plugin for **Google Antigravity** to annotate screenshots, drop numbered positional comments, and mirror/snapshot connected Android devices via **ADB** and **`scrcpy`**.
 
+## Preview
+
+![Image Annotator Demo](docs/demo.gif)
+
+### Annotated Canvas & Positional Comments
+![Annotated Screenshot](docs/screenshot-annotated.png)
+
+### Initial Dropzone & ADB Phone Bar
+![Dropzone View](docs/screenshot-dropzone.png)
+
 ## Features
 
 - **Positional Comment Pins (`P`)**: Click anywhere on an image to drop numbered pins (`1`, `2`, `3`...) with auto-focused comment boxes and exact `%` / `px` coordinates. Drag pins to reposition.
